@@ -83,6 +83,23 @@ service firebase.storage {
         || (role() == 'staff' && 'canEditContent' in request.auth.token.get('perms', []));
     }
 
+    // 실제 공사비 증빙 (CON-07, task.md 11.5): 세금계산서·견적서·사진. 공사비 검수 권한자(canReviewCosts·관리자)만
+    function canReviewCosts() {
+      return isAdmin()
+        || (role() == 'staff' && 'canReviewCosts' in request.auth.token.get('perms', []));
+    }
+
+    match /branches/{branchId}/costs/{costId}/{fileName} {
+      allow read: if canReviewCosts();
+      allow create: if canReviewCosts()
+        && resource == null
+        && (request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)')
+          || request.resource.contentType == 'application/pdf')
+        && request.resource.size < 15 * 1024 * 1024;
+      allow update: if false;
+      allow delete: if canReviewCosts();
+    }
+
     match /branches/{branchId}/photos/{fileName} {
       allow read: if true;
       allow create: if canEditContent()

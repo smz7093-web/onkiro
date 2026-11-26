@@ -197,6 +197,24 @@ describe("숙소 사진 branches/{id}/photos", () => {
   });
 });
 
+describe("공사비 증빙 branches/{id}/costs (CON-07, 11.5)", () => {
+  const path = "branches/onkiro-1/costs/c1/tax.pdf";
+  const pdf = { contentType: "application/pdf" };
+  it("공사비 검수 권한자만 올리고 읽는다 (사진·PDF)", async () => {
+    await assertSucceeds(put(ctx.seokwon(), path, JPEG, pdf));
+    await assertSucceeds(read(ctx.admin(), path));
+    await assertSucceeds(read(ctx.seokwon(), path));
+    await assertFails(read(ctx.wonil(), path));
+    await assertFails(read(ctx.anonymous(), path));
+    await assertFails(put(ctx.haesoon(), "branches/onkiro-1/costs/c1/x.jpg"));
+    await assertFails(
+      put(ctx.admin(), "branches/onkiro-1/costs/c1/x.txt", JPEG, { contentType: "text/plain" }),
+    );
+    await assertSucceeds(put(ctx.admin(), "branches/onkiro-1/costs/c1/y.jpg"));
+    await assertSucceeds(ctx.seokwon().ref(path).delete());
+  });
+});
+
 describe("나머지 경로", () => {
   it("규칙이 없는 경로는 관리자도 읽고 쓸 수 없다", async () => {
     await assertFails(put(ctx.admin(), "public/anything.jpg"));

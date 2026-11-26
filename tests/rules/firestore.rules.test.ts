@@ -495,6 +495,119 @@ describe("진단 검수 (ADM-03, 11.4)", () => {
   });
 });
 
+describe("실제 공사비·기준 진단 (CON-07, 11.5)", () => {
+  const seokwon = () =>
+    env
+      .authenticatedContext("seokwon", {
+        role: "staff",
+        ...MFA,
+        photoAccess: "all",
+        consultAccess: "assigned",
+        perms: ["canReviewCosts"],
+      })
+      .firestore();
+  const cost = (uid: string) => ({
+    process: "roof",
+    material: "기와",
+    amount: 7200000,
+    days: 7,
+    note: "",
+    evidence: [],
+    status: "pending",
+    enteredBy: uid,
+    enteredByName: null,
+    enteredAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    reviewedBy: null,
+    reviewedByName: null,
+    reviewedAt: null,
+    rejectReason: null,
+  });
+  const review = (uid: string, status: string, reason: string | null) => ({
+    status,
+    reviewedBy: uid,
+    reviewedByName: null,
+    reviewedAt: serverTimestamp(),
+    rejectReason: reason,
+  });
+
+  it("공사비 검수 권한자만 입력하고 읽는다", async () => {
+    await assertSucceeds(setDoc(doc(seokwon(), "branches/b1/costs/c1"), cost("seokwon")));
+    await assertSucceeds(getDoc(doc(admin(), "branches/b1/costs/c1")));
+    await assertFails(getDoc(doc(staff(), "branches/b1/costs/c1")));
+    await assertFails(setDoc(doc(staff(), "branches/b1/costs/c2"), cost("juyeon")));
+    await assertFails(
+      setDoc(doc(seokwon(), "branches/b1/costs/c3"), { ...cost("seokwon"), status: "approved" }),
+    );
+    await assertFails(
+      setDoc(doc(seokwon(), "branches/b1/costs/c4"), { ...cost("seokwon"), process: "pool" }),
+    );
+  });
+
+  it("본인이 입력한 건은 검수하지 못하고, 다른 사람이 검수한다. 반려는 사유 필수", async () => {
+    await assertSucceeds(setDoc(doc(seokwon(), "branches/b1/costs/c1"), cost("seokwon")));
+    await assertFails(
+      updateDoc(doc(seokwon(), "branches/b1/costs/c1"), review("seokwon", "approved", null)),
+    );
+    await assertFails(
+      updateDoc(doc(admin(), "branches/b1/costs/c1"), review("pm", "rejected", null)),
+    );
+    await assertSucceeds(
+      updateDoc(doc(admin(), "branches/b1/costs/c1"), review("pm", "rejected", "증빙 부족")),
+    );
+    // 반려된 건은 본인이 고쳐 다시 검수 대기로
+    await assertSucceeds(
+      updateDoc(doc(seokwon(), "branches/b1/costs/c1"), {
+        amount: 7000000,
+        status: "pending",
+        rejectReason: null,
+        reviewedBy: null,
+        reviewedByName: null,
+        reviewedAt: null,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(admin(), "branches/b1/costs/c1"), review("pm", "approved", null)),
+    );
+    // 검수 완료 건은 고치거나 지우지 못한다
+    await assertFails(
+      updateDoc(doc(seokwon(), "branches/b1/costs/c1"), {
+        amount: 1,
+        status: "pending",
+        rejectReason: null,
+        reviewedBy: null,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(deleteDoc(doc(seokwon(), "branches/b1/costs/c1")));
+  });
+
+  it("검수 대기 건은 입력한 본인이 지운다", async () => {
+    await assertSucceeds(setDoc(doc(admin(), "branches/b1/costs/c5"), cost("pm")));
+    await assertFails(deleteDoc(doc(seokwon(), "branches/b1/costs/c5")));
+    await assertSucceeds(deleteDoc(doc(admin(), "branches/b1/costs/c5")));
+  });
+
+  it("기준 진단은 실제 있는 스냅샷만 연결한다", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "assessments/a1/snapshots/s1"), { reason: "view" });
+    });
+    const base = (sid: string) => ({
+      assessmentId: "a1",
+      snapshotId: sid,
+      kind: "auto",
+      address: null,
+      setBy: "seokwon",
+      setByName: null,
+      setAt: serverTimestamp(),
+    });
+    await assertSucceeds(setDoc(doc(seokwon(), "costBaselines/b1"), base("s1")));
+    await assertFails(setDoc(doc(seokwon(), "costBaselines/b1"), base("nope")));
+    await assertFails(getDoc(doc(staff(), "costBaselines/b1")));
+  });
+});
+
 describe("consultations (상담)", () => {
   const consult = (uid: string, assessmentId: string | null = null) => ({
     uid,

@@ -17,6 +17,12 @@ const MENUS: { href: string; label: string; d: string[]; desc: string }[] = [
     desc: "견적이 나온 진단의 사진·체크리스트를 보고 공정별 판정·금액 보정, 보정 사유 필수 → 새 견적 저장, 원래 자동 견적 보관, 회원 리포트에도 반영 (ADM-03). 진단 보정 권한(석원)",
   },
   {
+    href: "/admin/costs",
+    label: "실제 공사비",
+    d: [],
+    desc: "지점별 공정·자재·비용·공기·증빙 입력 → 입력하지 않은 다른 담당자가 검수 → 기준 진단 예측과 공정별 비교(예비비 제외) (CON-07). 공사비 검수 권한(석원)·관리자",
+  },
+  {
     href: "/admin/reservations",
     label: "예약",
     d: [],

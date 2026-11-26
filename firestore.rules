@@ -330,6 +330,81 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
+
+      // 실제 공사비 (CON-07, task.md 11.5). 공사비 검수 권한자(canReviewCosts·관리자)만 읽고 쓴다.
+      // 입력 → 검수 대기(pending) → 다른 사람이 검수 완료(approved)·반려(rejected). 검수 완료 건은 고치거나 지우지 못한다
+      match /costs/{costId} {
+        allow read: if hasPerm('canReviewCosts');
+        allow create: if hasPerm('canReviewCosts')
+          && costFieldsValid()
+          && request.resource.data.keys().hasOnly(costKeys())
+          && request.resource.data.status == 'pending'
+          && request.resource.data.enteredBy == request.auth.uid
+          && request.resource.data.enteredAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.reviewedBy == null
+          && request.resource.data.rejectReason == null;
+        // 고치기: 검수 완료 전, 입력한 본인이나 관리자. 고치면 다시 검수 대기
+        allow update: if hasPerm('canReviewCosts')
+          && resource.data.status in ['pending', 'rejected']
+          && (resource.data.enteredBy == request.auth.uid || isAdmin())
+          && costFieldsValid()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['process', 'material', 'amount', 'days', 'note', 'evidence', 'status',
+                         'rejectReason', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'updatedAt'])
+          && request.resource.data.status == 'pending'
+          && request.resource.data.reviewedBy == null
+          && request.resource.data.rejectReason == null
+          && request.resource.data.updatedAt == request.time;
+        // 검수: 본인이 입력하지 않은 검수 대기 건만 (두 사람 확인, 11/26 PM 결정). 반려는 사유 필수
+        allow update: if hasPerm('canReviewCosts')
+          && resource.data.status == 'pending'
+          && resource.data.enteredBy != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'rejectReason'])
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt == request.time
+          && (request.resource.data.status == 'approved'
+            ? request.resource.data.rejectReason == null
+            : (request.resource.data.rejectReason is string
+              && request.resource.data.rejectReason.size() >= 2
+              && request.resource.data.rejectReason.size() <= 300));
+        allow delete: if hasPerm('canReviewCosts')
+          && resource.data.status != 'approved'
+          && (resource.data.enteredBy == request.auth.uid || isAdmin());
+      }
+    }
+
+    function costKeys() {
+      return ['process', 'material', 'amount', 'days', 'note', 'evidence', 'status', 'enteredBy', 'enteredByName',
+              'enteredAt', 'updatedAt', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'rejectReason'];
+    }
+
+    function costFieldsValid() {
+      return request.resource.data.process in ['demolition', 'roof', 'structure', 'insulation', 'electrical',
+                                               'bathroom', 'kitchen', 'interior', 'exterior', 'iot']
+        && request.resource.data.material is string && request.resource.data.material.size() <= 100
+        && request.resource.data.amount is number && request.resource.data.amount >= 0
+        && request.resource.data.amount <= 10000000000
+        && request.resource.data.days is number && request.resource.data.days >= 0
+        && request.resource.data.days <= 365
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500
+        && request.resource.data.evidence is list && request.resource.data.evidence.size() <= 10;
+    }
+
+    // 지점별 공사비 비교 기준 진단 (CON-07). 공사비 검수 권한자만
+    match /costBaselines/{branchId} {
+      allow read: if hasPerm('canReviewCosts');
+      allow write: if hasPerm('canReviewCosts')
+        && request.resource.data.keys().hasOnly(['assessmentId', 'snapshotId', 'kind', 'address',
+                                                 'setBy', 'setByName', 'setAt'])
+        && request.resource.data.assessmentId is string
+        && request.resource.data.snapshotId is string
+        && request.resource.data.kind in ['review', 'auto']
+        && exists(/databases/$(database)/documents/assessments/$(request.resource.data.assessmentId)/snapshots/$(request.resource.data.snapshotId))
+        && request.resource.data.setBy == request.auth.uid
+        && request.resource.data.setAt == request.time;
     }
 
     // 숙소 예약 신청 (STY-06, task.md 9.8): 만들기·바꾸기는 서버 함수(requestReservation·updateReservation)만.

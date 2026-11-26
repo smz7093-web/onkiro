@@ -45,6 +45,12 @@ const MENU: Item[] = [
   },
   {
     group: "운영",
+    href: "/admin/costs",
+    label: "실제 공사비",
+    show: (p) => can(p, "canReviewCosts"),
+  },
+  {
+    group: "운영",
     href: "/admin/photo-requests",
     label: "사진 삭제 요청",
     d: ["D8"],
