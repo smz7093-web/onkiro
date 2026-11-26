@@ -215,6 +215,23 @@ describe("공사비 증빙 branches/{id}/costs (CON-07, 11.5)", () => {
   });
 });
 
+describe("현장진단 사진 consultations/{id}/inspection (CON-03, 11.5)", () => {
+  it("공사비 검수 권한자가 올리고, 그 상담 담당자도 본다", async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), "consultations/k1"), { uid: "alice", assigneeUid: "seokwon" });
+    });
+    const path = "consultations/k1/inspection/p1.jpg";
+    await assertSucceeds(put(ctx.seokwon(), path));
+    await assertSucceeds(read(ctx.wonil(), path));
+    await assertFails(read(ctx.haesoon(), path));
+    await assertFails(read(ctx.owner(), path));
+    await assertFails(put(ctx.wonil(), "consultations/k1/inspection/p2.jpg"));
+    await assertFails(
+      put(ctx.seokwon(), "consultations/k1/inspection/x.pdf", JPEG, { contentType: "application/pdf" }),
+    );
+  });
+});
+
 describe("나머지 경로", () => {
   it("규칙이 없는 경로는 관리자도 읽고 쓸 수 없다", async () => {
     await assertFails(put(ctx.admin(), "public/anything.jpg"));

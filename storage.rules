@@ -89,6 +89,25 @@ service firebase.storage {
         || (role() == 'staff' && 'canReviewCosts' in request.auth.token.get('perms', []));
     }
 
+    // 현장진단 사진 (CON-03): 공사비 검수 권한자가 올리고, 그 상담을 다루는 담당자도 본다
+    function consultReader(cid) {
+      return isAdmin()
+        || (role() == 'staff'
+          && (request.auth.token.get('consultAccess', 'none') == 'all'
+            || (request.auth.token.get('consultAccess', 'none') == 'assigned'
+              && firestore.get(/databases/(default)/documents/consultations/$(cid)).data.get('assigneeUid', null) == request.auth.uid)));
+    }
+
+    match /consultations/{cid}/inspection/{fileName} {
+      allow read: if canReviewCosts() || consultReader(cid);
+      allow create: if canReviewCosts()
+        && resource == null
+        && request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)')
+        && request.resource.size < 15 * 1024 * 1024;
+      allow update: if false;
+      allow delete: if canReviewCosts();
+    }
+
     match /branches/{branchId}/costs/{costId}/{fileName} {
       allow read: if canReviewCosts();
       allow create: if canReviewCosts()

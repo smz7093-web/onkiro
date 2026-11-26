@@ -608,6 +608,67 @@ describe("실제 공사비·기준 진단 (CON-07, 11.5)", () => {
   });
 });
 
+describe("현장진단 결과 consultations/{id}/inspection (CON-03, 11.5)", () => {
+  const seokwon = () =>
+    env
+      .authenticatedContext("seokwon", {
+        role: "staff",
+        ...MFA,
+        photoAccess: "all",
+        consultAccess: "assigned",
+        perms: ["canReviewCosts"],
+      })
+      .firestore();
+  const wonil = () =>
+    env
+      .authenticatedContext("wonil", {
+        role: "staff",
+        ...MFA,
+        photoAccess: "assigned",
+        consultAccess: "all",
+        perms: ["canEditAssumptions"],
+      })
+      .firestore();
+  const ins = (uid: string) => ({
+    inspectedOn: "2026-11-30",
+    inspectorName: "석원",
+    measured: { floorArea: 72, floors: 1, structure: "조적조(벽돌)", roofMaterial: "기와", slate: false },
+    risks: { crack: "none", tilt: "none", roofCollapse: "none" },
+    processes: { roof: { grade: "full", amount: 8000000, note: "" } },
+    days: 30,
+    summary: "",
+    photos: [],
+    baseAssessmentId: "a1",
+    baseSnapshotId: "s1",
+    updatedBy: uid,
+    updatedByName: null,
+    updatedAt: serverTimestamp(),
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "consultations/k1"), { uid: "alice", assigneeUid: "seokwon" });
+      await setDoc(doc(ctx.firestore(), "consultations/k2"), { uid: "alice", assigneeUid: null });
+    });
+  });
+
+  it("담당으로 배정된 공사비 검수 권한자가 쓰고, 상담 담당자는 읽는다", async () => {
+    await assertSucceeds(setDoc(doc(seokwon(), "consultations/k1/inspection/current"), ins("seokwon")));
+    await assertSucceeds(getDoc(doc(wonil(), "consultations/k1/inspection/current")));
+    await assertFails(setDoc(doc(wonil(), "consultations/k1/inspection/current"), ins("wonil")));
+    await assertFails(getDoc(doc(member(), "consultations/k1/inspection/current")));
+  });
+
+  it("배정되지 않은 상담·다른 문서 이름·필수 칸 누락은 막는다", async () => {
+    await assertFails(setDoc(doc(seokwon(), "consultations/k2/inspection/current"), ins("seokwon")));
+    await assertSucceeds(setDoc(doc(admin(), "consultations/k2/inspection/current"), ins("pm")));
+    await assertFails(setDoc(doc(admin(), "consultations/k2/inspection/other"), ins("pm")));
+    await assertFails(
+      setDoc(doc(admin(), "consultations/k2/inspection/current"), { ...ins("pm"), inspectorName: "" }),
+    );
+  });
+});
+
 describe("consultations (상담)", () => {
   const consult = (uid: string, assessmentId: string | null = null) => ({
     uid,

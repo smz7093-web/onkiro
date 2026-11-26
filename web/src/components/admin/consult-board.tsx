@@ -322,6 +322,15 @@ function ConsultDetail({
             "없음"
           )}
         </dd>
+        <dt className="text-ink-2">현장진단</dt>
+        <dd>
+          <Link
+            href={`/admin/consults/${c.id}/inspection`}
+            className="underline"
+          >
+            현장진단 결과 입력·보기
+          </Link>
+        </dd>
         <dt className="text-ink-2">신청 메모</dt>
         <dd className="whitespace-pre-wrap">
           {c.memo || "–"}

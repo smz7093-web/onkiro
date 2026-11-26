@@ -289,6 +289,29 @@ service cloud.firestore {
         allow read: if canHandleConsult(get(/databases/$(database)/documents/consultations/$(cid)).data.get('assigneeUid', null));
         allow write: if false;
       }
+
+      // 현장진단 결과 (CON-03, task.md 11.5, 항목 D10 권장안). 상담 담당자는 읽고,
+      // 그중 공사비 검수 권한자(석원·관리자)가 쓴다. 원래 진단 스냅샷은 고치지 않는다
+      match /inspection/{docId} {
+        allow read: if canHandleConsult(get(/databases/$(database)/documents/consultations/$(cid)).data.get('assigneeUid', null));
+        allow create, update: if docId == 'current'
+          && hasPerm('canReviewCosts')
+          && canHandleConsult(get(/databases/$(database)/documents/consultations/$(cid)).data.get('assigneeUid', null))
+          && request.resource.data.keys().hasOnly(['inspectedOn', 'inspectorName', 'measured', 'risks', 'processes',
+                                                   'days', 'summary', 'photos', 'baseAssessmentId', 'baseSnapshotId',
+                                                   'updatedBy', 'updatedByName', 'updatedAt'])
+          && request.resource.data.inspectedOn is string && request.resource.data.inspectedOn.size() == 10
+          && request.resource.data.inspectorName is string && request.resource.data.inspectorName.size() > 0
+          && request.resource.data.inspectorName.size() <= 40
+          && request.resource.data.measured is map
+          && request.resource.data.risks is map
+          && request.resource.data.processes is map
+          && request.resource.data.summary is string && request.resource.data.summary.size() <= 2000
+          && request.resource.data.photos is list && request.resource.data.photos.size() <= 10
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
     }
 
     match /properties/{pid} {
