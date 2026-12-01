@@ -7,7 +7,9 @@ import {
   DEFAULT_SOCIAL_VALUE,
   SOCIAL_LIMITS as L,
   validateSocialValue,
+  youtubeId,
   type Activity,
+  type PressItem,
   type SocialValue,
 } from "@/lib/site-content/social-value";
 import {
@@ -129,6 +131,8 @@ export function SocialValueEditor() {
 
   const d = draft;
   const set = (patch: Partial<SocialValue>) => setDraft({ ...d, ...patch });
+  const setPress = (n: number, patch: Partial<PressItem>) =>
+    set({ press: replaceAt(d.press, n, { ...d.press[n], ...patch }) });
   const setActivity = (n: number, patch: Partial<Activity>) =>
     set({
       activities: replaceAt(d.activities, n, { ...d.activities[n], ...patch }),
@@ -152,6 +156,14 @@ export function SocialValueEditor() {
       items: d.items
         .map((i) => ({ title: t(i.title), body: t(i.body) }))
         .filter((i) => i.title || i.body),
+      press: d.press
+        .map((p) => ({
+          title: t(p.title),
+          outlet: t(p.outlet),
+          date: t(p.date),
+          url: t(p.url),
+        }))
+        .filter((p) => p.title || p.outlet || p.date || p.url),
       activities: d.activities
         .map((a) => ({
           title: t(a.title),
@@ -451,6 +463,90 @@ export function SocialValueEditor() {
               }
             >
               + 목표 추가
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <div className="flex flex-col gap-3">
+          <b className="text-lg">
+            언론 보도 ({L.press}개까지 · 위에 있는 것이 먼저 보입니다)
+          </b>
+          <p className="text-sm text-ink-2">
+            유튜브 주소(youtube.com/watch?v=… 또는 youtu.be/…)를 넣으면 페이지
+            안에서 바로 재생됩니다. 그 밖의 기사 주소는 &lsquo;기사·영상
+            보기&rsquo; 링크로 새 창에서 열립니다.
+          </p>
+          <ol className="flex flex-col gap-4">
+            {d.press.map((p, n) => (
+              <Row
+                key={n}
+                label={`${n + 1}번 보도`}
+                onRemove={() => set({ press: removeAt(d.press, n) })}
+                onMove={(dir) => set({ press: moveAt(d.press, n, dir) })}
+                first={n === 0}
+                last={n === d.press.length - 1}
+              >
+                <input
+                  className={field}
+                  aria-label={`${n + 1}번 보도 제목`}
+                  placeholder="기사·영상 제목"
+                  value={p.title}
+                  maxLength={L.itemTitle}
+                  onChange={(e) => setPress(n, { title: e.target.value })}
+                />
+                <div className="grid gap-2 md:grid-cols-[1fr_12rem]">
+                  <input
+                    className={field}
+                    aria-label={`${n + 1}번 보도 언론사`}
+                    placeholder="언론사 (예: 대전MBC)"
+                    value={p.outlet}
+                    maxLength={L.outlet}
+                    onChange={(e) => setPress(n, { outlet: e.target.value })}
+                  />
+                  <input
+                    className={field}
+                    aria-label={`${n + 1}번 보도 날짜`}
+                    placeholder="2026. 11. 29."
+                    value={p.date}
+                    maxLength={L.date}
+                    onChange={(e) => setPress(n, { date: e.target.value })}
+                  />
+                </div>
+                <input
+                  className={field}
+                  aria-label={`${n + 1}번 보도 주소`}
+                  placeholder="https://…"
+                  value={p.url}
+                  maxLength={L.pressUrl}
+                  inputMode="url"
+                  onChange={(e) => setPress(n, { url: e.target.value })}
+                />
+                {p.url.trim() && (
+                  <p className="text-sm text-ink-2">
+                    {youtubeId(p.url.trim())
+                      ? "유튜브 영상 — 페이지 안에서 재생됩니다."
+                      : "기사 링크 — 새 창으로 열립니다."}
+                  </p>
+                )}
+              </Row>
+            ))}
+          </ol>
+          <div>
+            <Button
+              size="sm"
+              disabled={d.press.length >= L.press}
+              onClick={() =>
+                set({
+                  press: [
+                    ...d.press,
+                    { title: "", outlet: "", date: "", url: "" },
+                  ],
+                })
+              }
+            >
+              + 보도 추가
             </Button>
           </div>
         </div>

@@ -36,6 +36,14 @@ export interface Activity {
   photos: ActivityPhoto[];
 }
 
+// 언론 보도 (12/1). 유튜브 주소면 페이지 안에서 바로 재생하고, 그 밖의 기사는 새 창으로 여는 카드
+export interface PressItem {
+  title: string;
+  outlet: string; // 언론사 (예: 대전MBC)
+  date: string;
+  url: string; // https만
+}
+
 export interface SocialValue {
   enabled: boolean;
   // 지정 사실 한 줄 (지정일·유형)
@@ -47,6 +55,7 @@ export interface SocialValue {
   goalsTitle: string;
   goals: ImpactGoal[];
   items: SocialValueItem[];
+  press: PressItem[];
   activities: Activity[];
 }
 
@@ -68,6 +77,9 @@ export const SOCIAL_LIMITS = {
   items: 8,
   activities: 8,
   photos: 4,
+  press: 8,
+  pressUrl: 500,
+  outlet: 40,
 };
 
 export const DEFAULT_SOCIAL_VALUE: SocialValue = {
@@ -122,6 +134,21 @@ export const DEFAULT_SOCIAL_VALUE: SocialValue = {
     {
       title: "누구나 쓰는 무료 빈집 진단",
       body: "주소와 사진만 넣으면 공정별 공사비와 공사 기간, 스테이로 운영했을 때의 수익과 회수 기간을 데이터 출처·가정값과 함께 무료로 보여드립니다. 빈집을 사거나 빌리기 전에 무리한 투자를 피하도록 돕습니다.",
+    },
+  ],
+  // 위에 있는 것이 먼저 보인다 (12/1 PM 요청)
+  press: [
+    {
+      title: "“버려진 빈집이 돈이 된다?”…지역소멸 위기 속 새로운 실험",
+      outlet: "TJB 대전·세종·충남뉴스",
+      date: "",
+      url: "https://www.youtube.com/watch?v=1EMYI1eeUjM",
+    },
+    {
+      title: "[리포트] 빈집 살리고 일자리 잇고…충남 예비 사회적기업 17곳 지정",
+      outlet: "대전MBC",
+      date: "2026. 11. 29.",
+      url: "https://tjmbc.co.kr/NewsArticle/876003",
     },
   ],
   // 최근 활동이 위로 (11/26)
@@ -194,6 +221,29 @@ const objs = (v: unknown, max: number): Record<string, unknown>[] =>
 export const isPhotoUrl = (u: string) =>
   /^\/[A-Za-z0-9/_.-]+$/.test(u) || /^https:\/\/[^\s"'<>]+$/.test(u);
 
+// 기사·영상 주소는 https만
+export const isPressUrl = (u: string) => /^https:\/\/[^\s"'<>]+$/.test(u);
+
+// 유튜브 영상 id (watch?v=·youtu.be/·shorts/·embed/·live/). 유튜브가 아니면 null
+export function youtubeId(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www\.|m\.)/, "");
+  const id =
+    host === "youtu.be"
+      ? u.pathname.slice(1)
+      : host === "youtube.com" || host === "youtube-nocookie.com"
+        ? u.pathname === "/watch"
+          ? u.searchParams.get("v")
+          : (/^\/(?:shorts|embed|live)\/([^/]+)/.exec(u.pathname)?.[1] ?? null)
+        : null;
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+}
+
 const L = SOCIAL_LIMITS;
 
 // 저장값 → 화면에 쓸 내용 (문서가 없으면 기본 문구·꺼짐, 칸이 없으면 기본값, 빈 줄은 뺀다)
@@ -240,6 +290,16 @@ export function readSocialValue(raw: unknown): SocialValue {
           }))
           .filter((i) => i.title && i.body)
       : D.items,
+    press: has("press")
+      ? objs(r.press, L.press)
+          .map((p) => ({
+            title: str(p.title, L.itemTitle),
+            outlet: str(p.outlet, L.outlet),
+            date: str(p.date, L.date),
+            url: str(p.url, L.pressUrl),
+          }))
+          .filter((p) => p.title && isPressUrl(p.url))
+      : D.press,
     activities: has("activities")
       ? objs(r.activities, L.activities)
           .map((a) => ({
@@ -293,6 +353,18 @@ export function validateSocialValue(c: SocialValue): string[] {
       errors.push(`${n + 1}번 사업: 제목과 내용을 모두 입력하세요.`);
     over(i.title, L.itemTitle, `${n + 1}번 사업 제목`);
     over(i.body, L.itemBody, `${n + 1}번 사업 내용`);
+  });
+  if (c.press.length > L.press)
+    errors.push(`언론 보도는 ${L.press}개까지입니다.`);
+  c.press.forEach((p, n) => {
+    const label = `${n + 1}번 보도`;
+    if (!p.title.trim()) errors.push(`${label}: 제목을 입력하세요.`);
+    if (!isPressUrl(p.url))
+      errors.push(`${label}: 주소는 https://로 시작해야 합니다.`);
+    over(p.title, L.itemTitle, `${label} 제목`);
+    over(p.outlet, L.outlet, `${label} 언론사`);
+    over(p.date, L.date, `${label} 날짜`);
+    over(p.url, L.pressUrl, `${label} 주소`);
   });
   if (c.activities.length > L.activities)
     errors.push(`활동 기록은 ${L.activities}개까지입니다.`);

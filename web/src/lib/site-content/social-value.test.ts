@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SOCIAL_VALUE,
   isPhotoUrl,
+  isPressUrl,
   readSocialValue,
   validateSocialValue,
+  youtubeId,
 } from "./social-value";
 
 describe("사회적 가치 페이지 문구 (11/26)", () => {
@@ -68,5 +70,46 @@ describe("사회적 가치 페이지 문구 (11/26)", () => {
     for (const a of DEFAULT_SOCIAL_VALUE.activities)
       for (const p of a.photos)
         expect(existsSync(`public${p.url}`), p.url).toBe(true);
+  });
+
+  it("언론 보도 (12/1): 예전 문서엔 기본 2건, 저장값은 https·제목 있는 것만", () => {
+    expect(readSocialValue({ mission: "m" }).press).toEqual(
+      DEFAULT_SOCIAL_VALUE.press,
+    );
+    expect(DEFAULT_SOCIAL_VALUE.press).toHaveLength(2);
+    const v = readSocialValue({
+      mission: "m",
+      press: [
+        { title: "a", outlet: "o", date: "d", url: "https://x.kr/1" },
+        { title: "", url: "https://x.kr/2" },
+        { title: "b", url: "javascript:alert(1)" },
+      ],
+    });
+    expect(v.press).toEqual([
+      { title: "a", outlet: "o", date: "d", url: "https://x.kr/1" },
+    ]);
+    expect(isPressUrl("http://x.kr")).toBe(false);
+    expect(
+      validateSocialValue({
+        ...DEFAULT_SOCIAL_VALUE,
+        press: [{ title: "", outlet: "", date: "", url: "x" }],
+      }),
+    ).toEqual([
+      "1번 보도: 제목을 입력하세요.",
+      "1번 보도: 주소는 https://로 시작해야 합니다.",
+    ]);
+  });
+
+  it("유튜브 주소에서 영상 id를 찾는다 (아니면 null)", () => {
+    const id = "1EMYI1eeUjM";
+    expect(youtubeId(`https://www.youtube.com/watch?v=${id}`)).toBe(id);
+    expect(youtubeId(`https://m.youtube.com/watch?v=${id}&t=30s`)).toBe(id);
+    expect(youtubeId(`https://youtu.be/${id}?si=abc`)).toBe(id);
+    expect(youtubeId(`https://www.youtube.com/shorts/${id}`)).toBe(id);
+    expect(youtubeId(`https://www.youtube.com/embed/${id}`)).toBe(id);
+    expect(youtubeId("https://tjmbc.co.kr/NewsArticle/876003")).toBeNull();
+    expect(youtubeId("https://www.youtube.com/watch?v=short")).toBeNull();
+    expect(youtubeId(`https://evil.com/watch?v=${id}`)).toBeNull();
+    expect(youtubeId("not a url")).toBeNull();
   });
 });

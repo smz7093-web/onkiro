@@ -886,6 +886,25 @@ describe("siteContent (D7 인허가·D9 촬영 가이드 문구, 10/15)", () => 
         items: Array.from({ length: 9 }, () => ({ title: "t", body: "b" })),
       }),
     );
+    // 언론 보도 (12/1): 목록 8개까지
+    await assertSucceeds(
+      setDoc(doc(admin(), "siteContent/socialValue"), {
+        ...sv("pm"),
+        press: [{ title: "t", outlet: "o", date: "", url: "https://x.kr" }],
+      }),
+    );
+    await assertFails(
+      setDoc(doc(admin(), "siteContent/socialValue"), {
+        ...sv("pm"),
+        press: "https://x.kr",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(admin(), "siteContent/socialValue"), {
+        ...sv("pm"),
+        press: Array.from({ length: 9 }, () => ({ title: "t", url: "https://x.kr" })),
+      }),
+    );
   });
 
   it("약관·처리방침·사업자 정보(terms·privacy·company)는 누구나 읽고, 인허가 문구와 같은 권한이 형식대로 고친다", async () => {

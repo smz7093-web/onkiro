@@ -1,8 +1,12 @@
-import type { SocialValue } from "@/lib/site-content/social-value";
+import {
+  youtubeId,
+  type PressItem,
+  type SocialValue,
+} from "@/lib/site-content/social-value";
 import { ButtonLink, Card, Pill } from "./ui";
 
 // '사회적 가치' 페이지 본문 (11/26). 공개 페이지와 관리 화면 미리보기가 같이 쓴다.
-// 순서: 지정·미션·비전 → 공익 사업 → BOT·N 전략 → 성과목표 → 활동 기록(사진) → 진단·상담 버튼
+// 순서: 지정·미션·비전 → 공익 사업 → BOT·N 전략 → 성과목표 → 언론 보도(영상) → 활동 기록(사진) → 진단·상담 버튼
 export function SocialValueView({ content }: { content: SocialValue }) {
   return (
     <div className="flex flex-col gap-12">
@@ -112,6 +116,19 @@ export function SocialValueView({ content }: { content: SocialValue }) {
         </section>
       )}
 
+      {content.press.length > 0 && (
+        <section aria-labelledby="sv-press" className="flex flex-col gap-4">
+          <h2 id="sv-press" className="text-xl font-semibold">
+            언론 보도
+          </h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {content.press.map((p, n) => (
+              <PressCard key={n} item={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
       {content.activities.length > 0 && (
         <section aria-labelledby="sv-activity" className="flex flex-col gap-6">
           <h2 id="sv-activity" className="text-xl font-semibold">
@@ -162,5 +179,39 @@ export function SocialValueView({ content }: { content: SocialValue }) {
         <ButtonLink href="/consult?type=entrust">빈집 맡기기 상담</ButtonLink>
       </section>
     </div>
+  );
+}
+
+// 유튜브는 페이지 안에서 재생(개인정보 보호 모드 youtube-nocookie, 누르기 전엔 쿠키 없음), 그 밖의 기사는 새 창 링크
+function PressCard({ item }: { item: PressItem }) {
+  const id = youtubeId(item.url);
+  const meta = [item.outlet, item.date].filter(Boolean).join(" · ");
+  return (
+    <article className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4">
+      {id && (
+        <div className="aspect-video w-full overflow-hidden rounded-md bg-surface-2">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${id}`}
+            title={item.title}
+            loading="lazy"
+            allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className="size-full border-0"
+          />
+        </div>
+      )}
+      {meta && <p className="text-sm text-ink-2">{meta}</p>}
+      <h3 className="text-lg font-semibold break-keep">{item.title}</h3>
+      <a
+        href={item.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="w-fit text-base text-accent underline"
+      >
+        {id ? "유튜브에서 보기" : "기사·영상 보기"}
+        <span className="sr-only"> (새 창)</span> ↗
+      </a>
+    </article>
   );
 }

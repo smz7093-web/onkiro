@@ -113,6 +113,7 @@ export async function saveSocialValue(
     goalsTitle: content.goalsTitle,
     goals: content.goals,
     items: content.items,
+    press: content.press,
     activities: content.activities,
     ...stamp(user, userName),
   });
