@@ -192,6 +192,12 @@ describe("parseHeadTable", () => {
     );
     expect(t.rows.map((r) => r.input.estimate)).toEqual([null, null, 3, 1024]);
     expect(parseCount("12345")).toBeNull();
+    // 엑셀 셀 서식 0"곳"을 복사하면 '9곳'으로 온다 (12/1 PM 원본)
+    expect(parseCount("9곳")).toBe(9);
+    expect(parseCount("0곳")).toBe(0);
+    expect(parseCount("2 개")).toBe(2);
+    expect(parseCount("미확인")).toBeNull();
+    expect(parseCount("9곳 이상")).toBeNull();
   });
 
   it("영농회 이름에 '/'는 못 쓰고, 추정 빈집 수는 0 이상 정수", () => {

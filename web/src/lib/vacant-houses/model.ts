@@ -159,10 +159,11 @@ export function validateHead(v: VillageHeadInput): string[] {
   return errors;
 }
 
-// '9', '9건', '1,024' → 숫자. 빈칸·'미확인' 같은 글자는 null (모름)
+// '9', '9곳', '9건', '1,024' → 숫자. 엑셀 셀 서식(예: 0"곳")은 복사하면 단위가 붙어 온다 → 숫자 뒤 한글 2자까지는 뗀다.
+// 빈칸·'미확인' 같은 글자는 null (모름)
 export function parseCount(raw: string | null | undefined): number | null {
-  const t = (raw ?? "").replace(/[,\s]/g, "").replace(/(건|채|호)$/, "");
-  return /^\d{1,4}$/.test(t) ? Number(t) : null;
+  const m = /^(\d{1,4})[가-힣]{0,2}$/.exec((raw ?? "").replace(/[,\s]/g, ""));
+  return m ? Number(m[1]) : null;
 }
 
 // 표 붙여 넣기 ---------------------------------------------------------------
