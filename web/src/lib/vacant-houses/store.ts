@@ -91,6 +91,7 @@ export async function listVillageHeads(): Promise<VillageHead[]> {
         name: str(x.name),
         phone: str(x.phone),
         memo: str(x.memo),
+        estimate: num(x.estimate),
         ...stamped(x),
       };
     })

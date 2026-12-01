@@ -6,11 +6,15 @@ import {
   matchesQuery,
   matchPhotos,
   normalizePhone,
+  parseCount,
   parseHeadTable,
   parseHouseTable,
   splitTable,
   validateHead,
 } from "./model";
+
+const TAB = String.fromCharCode(9);
+const NL = String.fromCharCode(10);
 
 // 이름·전화번호는 모두 가짜 (실제 이장님 연락처는 저장소에 넣지 않는다)
 
@@ -142,16 +146,24 @@ const HEAD_SHEET = [
 ].join("\n");
 
 describe("parseHeadTable", () => {
-  it("영농회·성명·전화·첫 비고만 읽는다", () => {
+  it("영농회·성명·전화·첫 비고·빈집 수(추정)를 읽고, 순위(비고2)는 쓰지 않는다", () => {
     const t = parseHeadTable(HEAD_SHEET, ["가나2구"]);
     expect(t.missingRequired).toBe(false);
-    expect(t.columns).toEqual(["unit", "name", "phone", "memo", null, null]);
+    expect(t.columns).toEqual([
+      "unit",
+      "name",
+      "phone",
+      "memo",
+      "estimate",
+      null,
+    ]);
     expect(t.rows[0]).toMatchObject({
       input: {
         unit: "가나1구",
         name: "홍길동",
         phone: "010-0000-0001",
         memo: null,
+        estimate: 9,
       },
       existing: false,
       duplicate: false,
@@ -160,15 +172,40 @@ describe("parseHeadTable", () => {
     expect(t.rows[1].input.phone).toBe("010-0000-0002");
     expect(t.rows[1].input.memo).toBe("도서관 맞은편");
     expect(t.rows[1].existing).toBe(true);
+    expect(t.rows[1].input.estimate).toBe(0);
     expect(t.rows[2].input.unit).toBe("가나1구");
     expect(t.rows[2].duplicate).toBe(true);
     expect(t.rows[3].errors).toContain("영농회(마을) 이름을 적어 주세요");
   });
 
-  it("영농회 이름에 '/'는 못 쓴다", () => {
-    expect(
-      validateHead({ unit: "가/나", name: null, phone: null, memo: null }),
-    ).toHaveLength(1);
+  it("추정 빈집 수: '미확인'·빈칸은 모름(null), '3건'·'1,024'는 숫자", () => {
+    const t = parseHeadTable(
+      [
+        ["영농회", "성명", "빈집 수(추정)"],
+        ["가1", "김", "미확인"],
+        ["가2", "이", ""],
+        ["가3", "박", "3건"],
+        ["가4", "최", "1,024"],
+      ]
+        .map((r) => r.join(TAB))
+        .join(NL),
+    );
+    expect(t.rows.map((r) => r.input.estimate)).toEqual([null, null, 3, 1024]);
+    expect(parseCount("12345")).toBeNull();
+  });
+
+  it("영농회 이름에 '/'는 못 쓰고, 추정 빈집 수는 0 이상 정수", () => {
+    const h = {
+      unit: "가나",
+      name: null,
+      phone: null,
+      memo: null,
+      estimate: null,
+    };
+    expect(validateHead({ ...h, unit: "가/나" })).toHaveLength(1);
+    expect(validateHead({ ...h, estimate: -1 })).toHaveLength(1);
+    expect(validateHead({ ...h, estimate: 1.5 })).toHaveLength(1);
+    expect(validateHead({ ...h, estimate: 0 })).toHaveLength(0);
   });
 });
 
@@ -196,6 +233,7 @@ describe("matchesQuery", () => {
     name: "홍길동",
     phone: "010-0000-0001",
     memo: null,
+    estimate: null,
   };
   it("주소·관리번호·영농회·이어진 이장님 성함·번호(하이픈 없이도)로 찾는다", () => {
     expect(matchesQuery(v, null, "")).toBe(true);
@@ -212,7 +250,13 @@ describe("CSV 내려받기", () => {
     const heads = new Map([
       [
         "가나1구",
-        { unit: "가나1구", name: "홍길동", phone: "010-0000-0001", memo: null },
+        {
+          unit: "가나1구",
+          name: "홍길동",
+          phone: "010-0000-0001",
+          memo: null,
+          estimate: null,
+        },
       ],
     ]);
     const out = housesCsv(
@@ -240,7 +284,7 @@ describe("CSV 내려받기", () => {
     expect(back.head).toEqual({ name: "홍길동", phone: "010-0000-0001" });
   });
 
-  it("이장님: 빈집 수 포함, 다시 올리면 같은 값", () => {
+  it("이장님: 추정·등록 빈집 수 포함, 다시 올리면 같은 값(등록 수는 읽지 않음)", () => {
     const out = headsCsv(
       [
         {
@@ -248,16 +292,19 @@ describe("CSV 내려받기", () => {
           name: "홍길동",
           phone: "010-0000-0001",
           memo: "비고",
+          estimate: 9,
         },
       ],
       () => 3,
     );
-    expect(out).toContain("가나1구,홍길동,010-0000-0001,비고,3");
+    expect(out).toContain("빈집 수(추정),등록된 빈집");
+    expect(out).toContain("가나1구,홍길동,010-0000-0001,비고,9,3");
     expect(parseHeadTable(out).rows[0].input).toEqual({
       unit: "가나1구",
       name: "홍길동",
       phone: "010-0000-0001",
       memo: "비고",
+      estimate: 9,
     });
   });
 });

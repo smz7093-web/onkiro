@@ -655,10 +655,12 @@ service cloud.firestore {
     // 문서 id = 영농회 이름 (예: 오관4구)
     function villageHeadValid(unit) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['unit', 'name', 'phone', 'memo',
+      return d.keys().hasOnly(['unit', 'name', 'phone', 'memo', 'estimate',
                                'createdBy', 'createdAt', 'updatedBy', 'updatedByName', 'updatedAt'])
         && d.unit == unit && unit.size() <= 30
         && optStr(d.name, 30) && optStr(d.phone, 30) && optStr(d.memo, 1000)
+        && (d.get('estimate', null) == null
+          || (d.estimate is int && d.estimate >= 0 && d.estimate <= 9999))
         && optStr(d.updatedByName, 100)
         && stampValid();
     }

@@ -5,6 +5,7 @@ import { Button, Card, CardHead, Notice } from "@/components/ui";
 import {
   LIMITS,
   normalizePhone,
+  parseCount,
   unitKey,
   validateHead,
   type VillageHeadInput,
@@ -36,14 +37,25 @@ export function VillageHeadList({
   // null = 목록만, "new" = 새로 추가, 그 밖 = 고치는 영농회
   const [editing, setEditing] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  // 원본 엑셀처럼 추정 빈집이 많은 순(같으면 영농회 이름 순)으로 볼 수 있다
+  const [sort, setSort] = useState<"unit" | "estimate">("unit");
   const k = q.replace(/[\s-]/g, "");
-  const shown = heads.filter(
-    (h) =>
-      !k ||
-      [h.unit, h.name, h.phone, h.memo]
-        .filter((x): x is string => !!x)
-        .some((x) => x.replace(/[\s-]/g, "").includes(k)),
-  );
+  const shown = heads
+    .filter(
+      (h) =>
+        !k ||
+        [h.unit, h.name, h.phone, h.memo]
+          .filter((x): x is string => !!x)
+          .some((x) => x.replace(/[\s-]/g, "").includes(k)),
+    )
+    .sort((a, b) =>
+      sort === "estimate"
+        ? (b.estimate ?? -1) - (a.estimate ?? -1) ||
+          a.unit.localeCompare(b.unit, "ko", { numeric: true })
+        : 0,
+    );
+  const estimateTotal = heads.reduce((n, h) => n + (h.estimate ?? 0), 0);
+  const unknown = heads.filter((h) => h.estimate === null).length;
 
   async function remove(h: VillageHead) {
     const n = countByUnit.get(h.unit) ?? 0;
@@ -92,13 +104,28 @@ export function VillageHeadList({
         </p>
       ) : (
         <>
-          <input
-            className={fieldClass}
-            placeholder="영농회·성함·연락처·비고로 찾기"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="이장님 찾기"
-          />
+          <div className="flex flex-wrap gap-2">
+            <input
+              className={`${fieldClass} min-w-0 flex-1`}
+              placeholder="영농회·성함·연락처·비고로 찾기"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="이장님 찾기"
+            />
+            <select
+              className="h-12 rounded-lg border border-line-2 bg-surface px-3 text-base"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as "unit" | "estimate")}
+              aria-label="정렬"
+            >
+              <option value="unit">영농회 이름 순</option>
+              <option value="estimate">추정 빈집 많은 순</option>
+            </select>
+          </div>
+          <p className="text-base">
+            {heads.length}곳 · 추정 빈집 합계 {estimateTotal}채
+            {unknown > 0 && ` (추정 모름 ${unknown}곳)`}
+          </p>
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full text-left text-base">
               <thead className="bg-surface-2 text-sm">
@@ -107,7 +134,8 @@ export function VillageHeadList({
                   <th className="p-2">이장 성함</th>
                   <th className="p-2">연락처</th>
                   <th className="p-2">비고</th>
-                  <th className="p-2">빈집</th>
+                  <th className="p-2">추정 빈집 수</th>
+                  <th className="p-2">등록된 빈집</th>
                   <th className="p-2">
                     <span className="sr-only">동작</span>
                   </th>
@@ -117,7 +145,7 @@ export function VillageHeadList({
                 {shown.map((h) =>
                   editing === h.unit ? (
                     <tr key={h.unit} className="border-t border-line">
-                      <td colSpan={6} className="p-2">
+                      <td colSpan={7} className="p-2">
                         <HeadForm
                           head={h}
                           units={heads.map((x) => x.unit)}
@@ -146,6 +174,13 @@ export function VillageHeadList({
                         )}
                       </td>
                       <td className="p-2 text-sm text-ink-2">{h.memo}</td>
+                      <td className="p-2 whitespace-nowrap">
+                        {h.estimate === null ? (
+                          <span className="text-ink-2">모름</span>
+                        ) : (
+                          `${h.estimate}채`
+                        )}
+                      </td>
                       <td className="p-2 whitespace-nowrap">
                         {countByUnit.get(h.unit) ? (
                           <button
@@ -204,8 +239,19 @@ function HeadForm({
   const { user, name } = useStaff();
   const [v, setV] = useState<VillageHeadInput>(
     head
-      ? { unit: head.unit, name: head.name, phone: head.phone, memo: head.memo }
-      : { unit: "", name: null, phone: null, memo: null },
+      ? {
+          unit: head.unit,
+          name: head.name,
+          phone: head.phone,
+          memo: head.memo,
+          estimate: head.estimate,
+        }
+      : { unit: "", name: null, phone: null, memo: null, estimate: null },
+  );
+  const [estimate, setEstimate] = useState(
+    head?.estimate === null || head?.estimate === undefined
+      ? ""
+      : String(head.estimate),
   );
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -217,8 +263,11 @@ function HeadForm({
       name: v.name?.trim() || null,
       phone: normalizePhone(v.phone),
       memo: v.memo?.trim() || null,
+      estimate: parseCount(estimate),
     };
     const errs = validateHead(input);
+    if (estimate.trim() && input.estimate === null)
+      errs.push("추정 빈집 수는 숫자로 적거나 비워 두세요(모름)");
     if (!head && units.includes(input.unit))
       errs.push(
         `${input.unit}은(는) 이미 있습니다. 목록에서 고치기를 누르세요`,
@@ -277,6 +326,17 @@ function HeadForm({
           />
         </label>
       </div>
+      <label className="flex flex-col gap-1 text-base sm:max-w-xs">
+        <span className="font-semibold">추정 빈집 수</span>
+        <input
+          className={fieldClass}
+          value={estimate}
+          inputMode="numeric"
+          maxLength={6}
+          placeholder="모르면 비워 두기"
+          onChange={(e) => setEstimate(e.target.value)}
+        />
+      </label>
       <label className="flex flex-col gap-1 text-base">
         <span className="font-semibold">비고</span>
         <input

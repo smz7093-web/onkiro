@@ -234,7 +234,13 @@ export function VacantHouseImport({
       async (j) => {
         if (j.kind === "head")
           await saveVillageHead(
-            { unit: j.unit, name: j.name, phone: j.phone, memo: null },
+            {
+              unit: j.unit,
+              name: j.name,
+              phone: j.phone,
+              memo: null,
+              estimate: null,
+            },
             false,
             user,
             name,
@@ -455,12 +461,14 @@ export function VillageHeadImport({
         </li>
         <li>
           <b>영농회</b>(또는 행정리·마을) 칸은 꼭 있어야 하고,
-          성명·전화번호·비고 칸을 읽습니다. 순위·빈집 수 같은 칸은 쓰지
-          않습니다(빈집 수는 목록에서 세어 보여 줍니다).
+          성명·전화번호·비고·빈집 수(추정) 칸을 읽습니다. 순위(비고2)는 추정
+          빈집 수로 다시 셀 수 있어 쓰지 않습니다. 실제로 등록된 빈집 수는
+          목록에서 따로 세어 보여 줍니다.
         </li>
         <li>
-          이미 있는 영농회는 성함·연락처·비고를 <b>새 값으로 바꿉니다</b>
-          (이장님이 바뀌었을 때).
+          이미 있는 영농회는 성함·연락처·비고·추정 빈집 수를{" "}
+          <b>새 값으로 바꿉니다</b>(이장님이 바뀌었을 때, 같은 표를 다시 올릴
+          때).
         </li>
       </ol>
       <PasteBox
@@ -498,6 +506,7 @@ export function VillageHeadImport({
                     <th className="p-2">이장 성함</th>
                     <th className="p-2">연락처</th>
                     <th className="p-2">비고</th>
+                    <th className="p-2">추정 빈집 수</th>
                     <th className="p-2">확인</th>
                   </tr>
                 </thead>
@@ -509,6 +518,7 @@ export function VillageHeadImport({
                       <td className="p-2">{r.input.name}</td>
                       <td className="p-2 whitespace-nowrap">{r.input.phone}</td>
                       <td className="p-2">{r.input.memo}</td>
+                      <td className="p-2">{r.input.estimate ?? "모름"}</td>
                       <td className="p-2">
                         {r.errors.length > 0 ? (
                           <Pill tone="crit">{r.errors.join(", ")}</Pill>

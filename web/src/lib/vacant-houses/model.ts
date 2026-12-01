@@ -38,6 +38,9 @@ export interface VillageHeadInput {
   name: string | null;
   phone: string | null;
   memo: string | null;
+  // 엑셀 '빈집 수(추정)' 값 그대로 (경로당 근접 배정으로 센 추정치, 모르면 null).
+  // 목록에 실제로 등록된 빈집 수는 따로 센다
+  estimate: number | null;
 }
 
 export const emptyInput = (): VacantHouseInput => ({
@@ -76,6 +79,7 @@ export const toHeadInput = (v: VillageHeadInput): VillageHeadInput => ({
   name: v.name,
   phone: v.phone,
   memo: v.memo,
+  estimate: v.estimate,
 });
 
 export const LIMITS = {
@@ -147,7 +151,18 @@ export function validateHead(v: VillageHeadInput): string[] {
     errors.push(`연락처는 ${LIMITS.phone}자까지입니다`);
   if ((v.memo ?? "").length > LIMITS.memo)
     errors.push(`메모는 ${LIMITS.memo}자까지입니다`);
+  if (
+    v.estimate !== null &&
+    (!Number.isInteger(v.estimate) || v.estimate < 0 || v.estimate > 9999)
+  )
+    errors.push("추정 빈집 수는 0~9999 사이 정수입니다");
   return errors;
+}
+
+// '9', '9건', '1,024' → 숫자. 빈칸·'미확인' 같은 글자는 null (모름)
+export function parseCount(raw: string | null | undefined): number | null {
+  const t = (raw ?? "").replace(/[,\s]/g, "").replace(/(건|채|호)$/, "");
+  return /^\d{1,4}$/.test(t) ? Number(t) : null;
 }
 
 // 표 붙여 넣기 ---------------------------------------------------------------
@@ -350,20 +365,23 @@ export function parseHouseTable(
 
 // 이장님 연락처 표 -----------------------------------------------------------
 
-export type HeadColumn = "unit" | "name" | "phone" | "memo";
+export type HeadColumn = "unit" | "name" | "phone" | "memo" | "estimate";
 
 export const HEAD_COLUMN_LABELS: Record<HeadColumn, string> = {
   unit: "영농회",
   name: "이장 성함",
   phone: "연락처",
   memo: "메모",
+  estimate: "추정 빈집 수",
 };
 
 const HEAD_RULES: Rules<HeadColumn> = [
   ["phone", /연락|전화|휴대|핸드폰|phone|tel/i],
   ["unit", /영농회|행정리|^마을$|^마을이름$|^마을명$|^리명$|village/i],
   ["name", /이장|성함|성명|이름|name/i],
-  // 첫 '비고'만 메모로 ('비고2'·'빈집 수(추정)' 같은 순위 칸은 쓰지 않음)
+  // '빈집 수(추정)'·'추정 빈집 수' ('등록된 빈집'은 목록에서 세는 값이라 읽지 않음)
+  ["estimate", /빈집수/],
+  // 첫 '비고'만 메모로 ('비고2' 순위 칸은 추정 빈집 수에서 다시 셀 수 있어 쓰지 않음)
   ["memo", /^(메모|비고|참고|특이사항|memo|note)$/i],
 ];
 
@@ -395,6 +413,7 @@ export function parseHeadTable(
       name: blankToNull(get("name")),
       phone: normalizePhone(get("phone")),
       memo: blankToNull(get("memo")),
+      estimate: parseCount(get("estimate")),
     };
     const duplicate = !!input.unit && seen.has(input.unit);
     if (input.unit) seen.add(input.unit);
@@ -514,12 +533,13 @@ export function headsCsv(
   houseCount: (unit: string) => number,
 ): string {
   return csv(
-    ["영농회", "이장 성함", "연락처", "비고", "빈집 수"],
+    ["영농회", "이장 성함", "연락처", "비고", "빈집 수(추정)", "등록된 빈집"],
     rows.map((r) => [
       r.unit,
       r.name,
       r.phone,
       r.memo,
+      r.estimate === null ? null : String(r.estimate),
       String(houseCount(r.unit)),
     ]),
   );

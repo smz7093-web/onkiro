@@ -1338,12 +1338,20 @@ describe("vacantHouses·villageHeads (빈집 목록, 12/1)", () => {
     await assertFails(
       setDoc(doc(db, "villageHeads/가나1구"), head({ name: "가".repeat(31) })),
     );
-    await assertSucceeds(setDoc(doc(db, "villageHeads/가나1구"), head()));
+    // 추정 빈집 수: 0 이상 정수 또는 null
+    await assertFails(setDoc(doc(db, "villageHeads/가나1구"), head({ estimate: -1 })));
+    await assertFails(setDoc(doc(db, "villageHeads/가나1구"), head({ estimate: 1.5 })));
+    await assertFails(setDoc(doc(db, "villageHeads/가나1구"), head({ estimate: "9" })));
+    await assertSucceeds(
+      setDoc(doc(db, "villageHeads/가나3구"), head({ unit: "가나3구", estimate: null })),
+    );
+    await assertSucceeds(setDoc(doc(db, "villageHeads/가나1구"), head({ estimate: 9 })));
     await assertSucceeds(
       updateDoc(doc(db, "villageHeads/가나1구"), {
         name: "김철수",
         phone: "010-0000-0002",
         memo: "새 이장님",
+        estimate: 0,
         updatedBy: "pm",
         updatedByName: "PM",
         updatedAt: serverTimestamp(),
