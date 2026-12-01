@@ -17,7 +17,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
-import { MFA } from "./mfa";
+import { MFA, NO_MFA } from "./mfa";
 
 // firestore.rules 테스트 (task.md 2.4, 10.1). `npm run test:rules`로 에뮬레이터 위에서 실행한다.
 let env: RulesTestEnvironment;
@@ -1226,6 +1226,137 @@ describe("feedback (사용자 피드백, 10/26)", () => {
     );
     await assertFails(deleteDoc(doc(staff(), "feedback/f9")));
     await assertSucceeds(deleteDoc(doc(admin(), "feedback/f9")));
+  });
+});
+
+describe("vacantHouses·villageHeads (빈집 목록, 12/1)", () => {
+  const adminNoMfa = () =>
+    env.authenticatedContext("pm", { role: "admin", ...NO_MFA }).firestore();
+  const house = (extra: Record<string, unknown> = {}) => ({
+    address: "홍성군 홍성읍 가나길 200",
+    addressRoad: null,
+    addressJibun: null,
+    pnu: null,
+    lat: null,
+    lng: null,
+    manageNo: "홍성군-3",
+    ri: "가나리",
+    village: "가나1구",
+    status: "new",
+    memo: null,
+    link: "https://example.com/a",
+    photo: null,
+    createdBy: "pm",
+    createdAt: serverTimestamp(),
+    updatedBy: "pm",
+    updatedByName: "PM",
+    updatedAt: serverTimestamp(),
+    ...extra,
+  });
+  const head = (extra: Record<string, unknown> = {}) => ({
+    unit: "가나1구",
+    name: "홍길동",
+    phone: "010-0000-0001",
+    memo: null,
+    createdBy: "pm",
+    createdAt: serverTimestamp(),
+    updatedBy: "pm",
+    updatedByName: "PM",
+    updatedAt: serverTimestamp(),
+    ...extra,
+  });
+
+  it("관리자(2단계 인증)만 만들고 읽는다 — 운영팀·회원·2단계 없는 관리자는 못 본다", async () => {
+    await assertSucceeds(setDoc(doc(admin(), "vacantHouses/h1"), house()));
+    await assertSucceeds(setDoc(doc(admin(), "villageHeads/가나1구"), head()));
+    await assertSucceeds(getDoc(doc(admin(), "vacantHouses/h1")));
+    await assertSucceeds(getDoc(doc(admin(), "villageHeads/가나1구")));
+    for (const db of [staff(), member(), anonymous(), adminNoMfa()]) {
+      await assertFails(getDoc(doc(db, "vacantHouses/h1")));
+      await assertFails(getDoc(doc(db, "villageHeads/가나1구")));
+    }
+    await assertFails(
+      setDoc(doc(staff(), "vacantHouses/h2"), house({ createdBy: "juyeon", updatedBy: "juyeon" })),
+    );
+    await assertFails(setDoc(doc(adminNoMfa(), "vacantHouses/h2"), house()));
+  });
+
+  it("빈집: 주소 없음·모르는 칸·잘못된 상태·https 아닌 링크·남의 경로 사진은 거부", async () => {
+    const db = admin();
+    await assertFails(setDoc(doc(db, "vacantHouses/h2"), house({ address: "" })));
+    await assertFails(setDoc(doc(db, "vacantHouses/h2"), house({ headPhone: "010" })));
+    await assertFails(setDoc(doc(db, "vacantHouses/h2"), house({ status: "sold" })));
+    await assertFails(setDoc(doc(db, "vacantHouses/h2"), house({ link: "http://x" })));
+    await assertFails(setDoc(doc(db, "vacantHouses/h2"), house({ updatedBy: "other" })));
+    await assertFails(
+      setDoc(
+        doc(db, "vacantHouses/h2"),
+        house({ photo: { path: "vacantHouses/h9/abc.jpg", name: "a.jpg" } }),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(db, "vacantHouses/h2"),
+        house({ photo: { path: "vacantHouses/h2/abc123.jpg", name: "a.jpg" } }),
+      ),
+    );
+  });
+
+  it("빈집: 고칠 때 처음 만든 기록은 못 바꾸고, 지우기는 관리자만", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "vacantHouses/h3"), {
+        ...house(),
+        createdAt: new Date("2026-12-01"),
+        updatedAt: new Date("2026-12-01"),
+      });
+    });
+    await assertSucceeds(
+      updateDoc(doc(admin(), "vacantHouses/h3"), {
+        status: "contacted",
+        updatedBy: "pm",
+        updatedByName: "PM",
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(admin(), "vacantHouses/h3"), {
+        createdBy: "other",
+        updatedBy: "pm",
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(deleteDoc(doc(staff(), "vacantHouses/h3")));
+    await assertSucceeds(deleteDoc(doc(admin(), "vacantHouses/h3")));
+  });
+
+  it("이장님: 문서 id = 영농회 이름, 모르는 칸 거부", async () => {
+    const db = admin();
+    await assertFails(setDoc(doc(db, "villageHeads/가나2구"), head()));
+    await assertFails(
+      setDoc(doc(db, "villageHeads/가나1구"), head({ address: "x" })),
+    );
+    await assertFails(
+      setDoc(doc(db, "villageHeads/가나1구"), head({ name: "가".repeat(31) })),
+    );
+    await assertSucceeds(setDoc(doc(db, "villageHeads/가나1구"), head()));
+    await assertSucceeds(
+      updateDoc(doc(db, "villageHeads/가나1구"), {
+        name: "김철수",
+        phone: "010-0000-0002",
+        memo: "새 이장님",
+        updatedBy: "pm",
+        updatedByName: "PM",
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db, "villageHeads/가나1구"), {
+        unit: "가나2구",
+        updatedBy: "pm",
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(deleteDoc(doc(db, "villageHeads/가나1구")));
   });
 });
 

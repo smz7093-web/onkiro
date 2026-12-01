@@ -601,6 +601,75 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // 빈집 목록 (12/1, PM 요청): PM이 따로 모은 빈집(주소·대표 사진)과 영농회별 담당 이장님(성함·연락처).
+    // 이장님 연락처가 있어 관리자만 읽고 쓴다. 빈집은 village(영농회)로 villageHeads/{영농회}와 이어진다.
+    // 사진 파일은 Storage vacantHouses/{id}/… (storage.rules)
+    function optStr(v, max) {
+      return v == null || (v is string && v.size() <= max);
+    }
+
+    function stampValid() {
+      return request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function keepCreated() {
+      return request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function newCreated() {
+      return request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+    }
+
+    function vacantHouseValid(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['address', 'addressRoad', 'addressJibun', 'pnu', 'lat', 'lng',
+                               'manageNo', 'ri', 'village', 'status', 'memo', 'link', 'photo',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedByName', 'updatedAt'])
+        && d.address is string && d.address.size() > 0 && d.address.size() <= 200
+        && optStr(d.addressRoad, 200) && optStr(d.addressJibun, 200)
+        && (d.pnu == null || (d.pnu is string && d.pnu.matches('[0-9]{19}')))
+        && (d.lat == null || d.lat is number)
+        && (d.lng == null || d.lng is number)
+        && optStr(d.manageNo, 50) && optStr(d.ri, 30) && optStr(d.village, 30)
+        && d.status in ['new', 'contacted', 'visited', 'excluded']
+        && optStr(d.memo, 1000)
+        && (d.link == null || (d.link is string && d.link.size() <= 500 && d.link.matches('https://.*')))
+        && (d.photo == null
+          || (d.photo is map && d.photo.keys().hasOnly(['path', 'name'])
+            && d.photo.path is string && d.photo.path.matches('vacantHouses/' + id + '/[A-Za-z0-9]+[.]jpg')
+            && d.photo.name is string && d.photo.name.size() <= 200))
+        && optStr(d.updatedByName, 100)
+        && stampValid();
+    }
+
+    match /vacantHouses/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && vacantHouseValid(id) && newCreated();
+      allow update: if isAdmin() && vacantHouseValid(id) && keepCreated();
+      allow delete: if isAdmin();
+    }
+
+    // 문서 id = 영농회 이름 (예: 오관4구)
+    function villageHeadValid(unit) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['unit', 'name', 'phone', 'memo',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedByName', 'updatedAt'])
+        && d.unit == unit && unit.size() <= 30
+        && optStr(d.name, 30) && optStr(d.phone, 30) && optStr(d.memo, 1000)
+        && optStr(d.updatedByName, 100)
+        && stampValid();
+    }
+
+    match /villageHeads/{unit} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && villageHeadValid(unit) && newCreated();
+      allow update: if isAdmin() && villageHeadValid(unit) && keepCreated();
+      allow delete: if isAdmin();
+    }
+
     // 변경 이력: 서버 함수만 쓰고 관리자만 읽는다.
     match /auditLogs/{logId} {
       allow read: if isAdmin();

@@ -129,6 +129,18 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // 빈집 목록 대표 사진 (12/1). 관리자만. 브라우저에서 줄이고 위치정보를 지운 JPEG만 받는다
+    match /vacantHouses/{id}/{fileName} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && resource == null
+        && fileName.matches('[A-Za-z0-9]+[.]jpg')
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.size < 5 * 1024 * 1024;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

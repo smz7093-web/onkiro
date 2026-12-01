@@ -232,6 +232,23 @@ describe("현장진단 사진 consultations/{id}/inspection (CON-03, 11.5)", () 
   });
 });
 
+describe("빈집 목록 사진 vacantHouses/{id} (12/1)", () => {
+  it("관리자만 jpg를 올리고 읽고 지운다 — 사진 전체 권한 운영팀도 못 본다", async () => {
+    const path = "vacantHouses/h1/abc123.jpg";
+    await assertSucceeds(put(ctx.admin(), path));
+    await assertSucceeds(read(ctx.admin(), path));
+    await assertFails(read(ctx.seokwon(), path));
+    await assertFails(read(ctx.anonymous(), path));
+    await assertFails(put(ctx.seokwon(), "vacantHouses/h1/x.jpg"));
+    await assertFails(put(ctx.admin(), path));
+    await assertFails(
+      put(ctx.admin(), "vacantHouses/h1/y.png", JPEG, { contentType: "image/png" }),
+    );
+    await assertFails(ctx.seokwon().ref(path).delete());
+    await assertSucceeds(ctx.admin().ref(path).delete());
+  });
+});
+
 describe("나머지 경로", () => {
   it("규칙이 없는 경로는 관리자도 읽고 쓸 수 없다", async () => {
     await assertFails(put(ctx.admin(), "public/anything.jpg"));

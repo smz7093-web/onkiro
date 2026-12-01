@@ -58,6 +58,12 @@ const MENU: Item[] = [
   },
   {
     group: "운영",
+    href: "/admin/vacant-houses",
+    label: "빈집 목록",
+    show: (p) => p.role === "admin",
+  },
+  {
+    group: "운영",
     href: "/admin/feedback",
     label: "사용자 피드백",
     show: () => true,
