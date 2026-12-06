@@ -398,6 +398,59 @@ service cloud.firestore {
           && resource.data.status != 'approved'
           && (resource.data.enteredBy == request.auth.uid || isAdmin());
       }
+
+      // 지점 실적 (DAT-01, task.md 11.6). 실적 입력 권한자(canEnterBranchRecords·관리자)만 읽고 쓴다.
+      // 집 한 채 단위라 하루 0박 또는 1박(sold). 판매한 날은 판매 불가일 수 없고, 판매하지 않은 날 순매출은 0
+      match /dailyRecords/{date} {
+        allow read: if hasPerm('canEnterBranchRecords');
+        allow create, update: if hasPerm('canEnterBranchRecords') && dailyRecordValid(date);
+        allow delete: if hasPerm('canEnterBranchRecords');
+      }
+
+      // 월 운영비 (항목 30개까지, 항목 형식은 화면에서 검사)
+      match /monthlyCosts/{month} {
+        allow read: if hasPerm('canEnterBranchRecords');
+        allow create, update: if hasPerm('canEnterBranchRecords')
+          && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && request.resource.data.keys().hasOnly(['month', 'items', 'updatedBy', 'updatedByName', 'updatedAt'])
+          && request.resource.data.month == month
+          && request.resource.data.items is list
+          && request.resource.data.items.size() <= 30
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if hasPerm('canEnterBranchRecords');
+      }
+
+      // 실적 수정 이력: 추가만 한다 (고치거나 지우지 못함)
+      match /recordLog/{logId} {
+        allow read: if hasPerm('canEnterBranchRecords');
+        allow create: if hasPerm('canEnterBranchRecords')
+          && request.resource.data.keys().hasOnly(['kind', 'key', 'action', 'before', 'after', 'by', 'byName', 'at'])
+          && request.resource.data.kind in ['daily', 'costs']
+          && request.resource.data.key is string && request.resource.data.key.size() <= 10
+          && request.resource.data.action in ['set', 'delete', 'import']
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    function dailyRecordValid(date) {
+      let d = request.resource.data;
+      return date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.keys().hasOnly(['date', 'sold', 'netRevenue', 'unavailable', 'reason', 'note', 'source',
+                             'bookingRef', 'updatedBy', 'updatedByName', 'updatedAt'])
+        && d.date == date
+        && d.sold is bool && d.unavailable is bool
+        && !(d.sold && d.unavailable)
+        && d.netRevenue is int && d.netRevenue >= 0 && d.netRevenue <= 1000000000
+        && (d.sold || d.netRevenue == 0)
+        && (d.unavailable ? d.reason in ['maintenance', 'owner', 'other'] : d.reason == null)
+        && d.note is string && d.note.size() <= 200
+        && d.source in ['manual', 'airbnb']
+        && (d.bookingRef == null || (d.bookingRef is string && d.bookingRef.size() <= 30))
+        && d.updatedBy == request.auth.uid
+        && d.updatedAt == request.time;
     }
 
     function costKeys() {

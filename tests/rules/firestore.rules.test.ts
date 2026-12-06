@@ -1259,6 +1259,103 @@ describe("feedback (사용자 피드백, 10/26)", () => {
   });
 });
 
+describe("지점 실적 dailyRecords·monthlyCosts·recordLog (DAT-01, 12/6)", () => {
+  // staff() = 주연: canEnterBranchRecords만, 사진·검수 권한 없음
+  const noPerm = () =>
+    env
+      .authenticatedContext("seokwon", { role: "staff", ...MFA, perms: ["canReviewCosts"] })
+      .firestore();
+  const day = (uid: string, extra: Record<string, unknown> = {}) => ({
+    date: "2026-11-03",
+    sold: true,
+    netRevenue: 125000,
+    unavailable: false,
+    reason: null,
+    note: "",
+    source: "airbnb",
+    bookingRef: "HMABC123",
+    updatedBy: uid,
+    updatedByName: null,
+    updatedAt: serverTimestamp(),
+    ...extra,
+  });
+  const P = "branches/b1/dailyRecords/2026-11-03";
+
+  it("실적 입력 권한자·관리자만 읽고 쓴다", async () => {
+    await assertSucceeds(setDoc(doc(staff(), P), day("juyeon")));
+    await assertSucceeds(setDoc(doc(admin(), P), day("pm")));
+    await assertSucceeds(getDoc(doc(staff(), P)));
+    await assertFails(getDoc(doc(noPerm(), P)));
+    await assertFails(getDoc(doc(member(), P)));
+    await assertFails(setDoc(doc(noPerm(), P), day("seokwon")));
+    await assertSucceeds(deleteDoc(doc(admin(), P)));
+  });
+
+  it("판매+판매 불가·판매 안 한 날 순매출·사유 누락·소수·날짜 불일치·게스트 칸은 거부", async () => {
+    const db = admin();
+    await assertFails(setDoc(doc(db, P), day("pm", { unavailable: true, reason: "owner" })));
+    await assertFails(setDoc(doc(db, P), day("pm", { sold: false })));
+    await assertFails(
+      setDoc(doc(db, P), day("pm", { sold: false, netRevenue: 0, unavailable: true })),
+    );
+    await assertFails(setDoc(doc(db, P), day("pm", { reason: "owner" })));
+    await assertFails(setDoc(doc(db, P), day("pm", { netRevenue: 1.5 })));
+    await assertFails(setDoc(doc(db, P), day("pm", { date: "2026-11-04" })));
+    await assertFails(setDoc(doc(db, P), day("pm", { guestName: "홍길동" })));
+    await assertFails(setDoc(doc(db, P), day("pm", { source: "naver" })));
+    await assertSucceeds(
+      setDoc(
+        doc(db, P),
+        day("pm", {
+          sold: false,
+          netRevenue: 0,
+          unavailable: true,
+          reason: "maintenance",
+          source: "manual",
+          bookingRef: null,
+        }),
+      ),
+    );
+  });
+
+  it("월 운영비: 형식대로, 30개까지", async () => {
+    const costs = (items: unknown[]) => ({
+      month: "2026-11",
+      items,
+      updatedBy: "pm",
+      updatedByName: null,
+      updatedAt: serverTimestamp(),
+    });
+    const M = "branches/b1/monthlyCosts/2026-11";
+    await assertSucceeds(
+      setDoc(doc(admin(), M), costs([{ name: "관리비", amount: 100000, kind: "fixed" }])),
+    );
+    await assertFails(getDoc(doc(noPerm(), M)));
+    await assertFails(setDoc(doc(admin(), "branches/b1/monthlyCosts/2026-13"), costs([])));
+    await assertFails(
+      setDoc(doc(admin(), M), costs(Array.from({ length: 31 }, () => ({}))) ),
+    );
+  });
+
+  it("수정 이력은 추가만 한다", async () => {
+    const log = {
+      kind: "daily",
+      key: "2026-11-03",
+      action: "set",
+      before: null,
+      after: { sold: true, netRevenue: 125000 },
+      by: "pm",
+      byName: "PM",
+      at: serverTimestamp(),
+    };
+    await assertSucceeds(setDoc(doc(admin(), "branches/b1/recordLog/l1"), log));
+    await assertFails(setDoc(doc(admin(), "branches/b1/recordLog/l2"), { ...log, by: "other" }));
+    await assertFails(updateDoc(doc(admin(), "branches/b1/recordLog/l1"), { key: "x" }));
+    await assertFails(deleteDoc(doc(admin(), "branches/b1/recordLog/l1")));
+    await assertFails(getDoc(doc(noPerm(), "branches/b1/recordLog/l1")));
+  });
+});
+
 describe("vacantHouses·villageHeads (빈집 목록, 12/1)", () => {
   const adminNoMfa = () =>
     env.authenticatedContext("pm", { role: "admin", ...NO_MFA }).firestore();

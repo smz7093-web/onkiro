@@ -1,0 +1,282 @@
+import { describe, expect, it } from "vitest";
+import {
+  addDays,
+  daysInMonth,
+  emptyDay,
+  expandBooking,
+  isDate,
+  parseAirbnb,
+  parseDate,
+  parseWon,
+  planImport,
+  shiftMonth,
+  summarizeMonth,
+  validateCosts,
+  validateDaily,
+  type DailyRecord,
+} from "./model";
+
+const TAB = String.fromCharCode(9);
+const NL = String.fromCharCode(10);
+const tsv = (rows: string[][]) => rows.map((r) => r.join(TAB)).join(NL);
+
+describe("날짜·금액 읽기", () => {
+  it("여러 날짜 모양을 yyyy-mm-dd로", () => {
+    expect(parseDate("2026-11-03")).toBe("2026-11-03");
+    expect(parseDate("2026. 11. 3.")).toBe("2026-11-03");
+    expect(parseDate("2026/11/3")).toBe("2026-11-03");
+    expect(parseDate("11/03/2026")).toBe("2026-11-03");
+    expect(parseDate("2026년 11월 3일")).toBe("2026-11-03");
+    expect(parseDate("2026-02-30")).toBeNull();
+    expect(parseDate("어제")).toBeNull();
+  });
+  it("원 단위 금액", () => {
+    expect(parseWon("₩120,000")).toBe(120000);
+    expect(parseWon("120000.40")).toBe(120000);
+    expect(parseWon("KRW 99,500")).toBe(99500);
+    expect(parseWon("-5,000")).toBe(-5000);
+    expect(parseWon("")).toBeNull();
+    expect(parseWon("무료")).toBeNull();
+  });
+  it("달·날 계산", () => {
+    expect(daysInMonth("2026-02")).toHaveLength(28);
+    expect(daysInMonth("2028-02")).toHaveLength(29);
+    expect(daysInMonth("2026-12")[30]).toBe("2026-12-31");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(isDate("2026-13-01")).toBe(false);
+  });
+});
+
+describe("검사", () => {
+  it("판매한 날은 판매 불가일 수 없고, 판매하지 않은 날엔 순매출 없음, 사유 필수", () => {
+    const d = emptyDay("2026-12-01");
+    expect(validateDaily(d)).toEqual([]);
+    expect(
+      validateDaily({ ...d, sold: true, unavailable: true, reason: "owner" }),
+    ).toContain("판매한 날은 판매 불가일로 표시할 수 없습니다");
+    expect(validateDaily({ ...d, netRevenue: 1000 })).toContain(
+      "판매하지 않은 날에는 순매출을 넣을 수 없습니다",
+    );
+    expect(validateDaily({ ...d, unavailable: true })).toContain(
+      "판매 불가 사유를 골라 주세요",
+    );
+    expect(validateDaily({ ...d, sold: true, netRevenue: 1.5 })).toHaveLength(
+      1,
+    );
+  });
+  it("운영비 항목", () => {
+    expect(
+      validateCosts([{ name: "전기", amount: 50000, kind: "variable" }]),
+    ).toEqual([]);
+    expect(
+      validateCosts([{ name: "", amount: -1, kind: "fixed" }]),
+    ).toHaveLength(2);
+  });
+});
+
+describe("월 요약", () => {
+  const day = (date: string, p: Partial<DailyRecord>): DailyRecord => ({
+    ...emptyDay(date),
+    ...p,
+  });
+  it("가동률 = 판매 박 ÷ (날 수 − 판매 불가일), 차감 후 = 순매출 − 운영비", () => {
+    const s = summarizeMonth(
+      "2026-11",
+      [
+        day("2026-11-01", { sold: true, netRevenue: 200000 }),
+        day("2026-11-02", { sold: true, netRevenue: 180000 }),
+        day("2026-11-10", { unavailable: true, reason: "maintenance" }),
+        day("2026-12-01", { sold: true, netRevenue: 999999 }), // 다른 달
+      ],
+      [
+        { name: "관리비", amount: 100000, kind: "fixed" },
+        { name: "청소", amount: 60000, kind: "variable" },
+      ],
+    );
+    expect(s).toEqual({
+      days: 30,
+      unavailableDays: 1,
+      availableDays: 29,
+      nightsSold: 2,
+      occupancy: 2 / 29,
+      revenue: 380000,
+      adr: 190000,
+      fixedCost: 100000,
+      variableCost: 60000,
+      costTotal: 160000,
+      net: 220000,
+      recordedDays: 3,
+    });
+  });
+  it("기록이 없는 달", () => {
+    const s = summarizeMonth("2026-12", [], []);
+    expect(s.occupancy).toBe(0);
+    expect(s.adr).toBeNull();
+    expect(s.net).toBe(0);
+    expect(s.recordedDays).toBe(0);
+  });
+});
+
+describe("에어비앤비 가져오기", () => {
+  // 수입 내역 CSV(한국어)와 같은 모양. 게스트 칸은 읽지 않는다 (이름은 가짜)
+  const KO = tsv([
+    [
+      "날짜",
+      "유형",
+      "확인 코드",
+      "시작일",
+      "박",
+      "게스트",
+      "숙소",
+      "통화",
+      "금액",
+      "총 수입",
+    ],
+    [
+      "2026-11-05",
+      "예약",
+      "HMABC123",
+      "2026-11-03",
+      "2",
+      "홍길동",
+      "온기로 1호점",
+      "KRW",
+      "250,001",
+      "290000",
+    ],
+    ["2026-11-06", "대금 지급", "", "", "", "", "", "KRW", "250001", ""],
+    [
+      "2026-11-10",
+      "예약",
+      "HMDEF456",
+      "11/20/2026",
+      "1",
+      "김철수",
+      "온기로 2호점",
+      "KRW",
+      "150000",
+      "170000",
+    ],
+    [
+      "2026-11-12",
+      "예약",
+      "HMBAD",
+      "",
+      "1",
+      "이영희",
+      "온기로 1호점",
+      "KRW",
+      "100000",
+      "",
+    ],
+  ]);
+
+  it("칸을 알아보고, 예약 줄만 읽고, 수입은 '금액'을 쓴다 (총 수입보다 우선)", () => {
+    const t = parseAirbnb(KO);
+    expect(t.missing).toEqual([]);
+    expect(t.columns).toEqual([
+      null,
+      "type",
+      "code",
+      "start",
+      "nights",
+      null,
+      "listing",
+      null,
+      "amount",
+      "gross",
+    ]);
+    expect(t.bookings[0]).toMatchObject({
+      code: "HMABC123",
+      start: "2026-11-03",
+      nights: 2,
+      earnings: 250001,
+      listing: "온기로 1호점",
+      skip: null,
+      errors: [],
+    });
+    expect(t.bookings[1].skip).toContain("예약이 아닌 줄");
+    expect(t.bookings[2].start).toBe("2026-11-20");
+    expect(t.bookings[3].errors).toContain("체크인 날짜를 읽지 못함");
+    expect(t.listings).toEqual(["온기로 1호점", "온기로 2호점"]);
+  });
+
+  it("예약 내역 CSV(영어): 체크아웃으로 박 수를 계산하고 취소는 건너뛴다", () => {
+    const t = parseAirbnb(
+      [
+        "Confirmation code,Status,Guest name,Start date,End date,Listing,Earnings",
+        'HM1,Confirmed,A,12/01/2026,12/04/2026,Onkiro 1,"₩300,000"',
+        "HM2,Canceled by guest,B,12/10/2026,12/11/2026,Onkiro 1,₩0",
+      ].join(NL),
+    );
+    expect(t.missing).toEqual([]);
+    expect(t.bookings[0]).toMatchObject({ nights: 3, earnings: 300000 });
+    expect(t.bookings[1].skip).toBe("취소된 예약");
+  });
+
+  it("필요한 칸이 없으면 알린다", () => {
+    expect(parseAirbnb("날짜,게스트\n2026-11-01,A").missing).toEqual([
+      "체크인(시작일)",
+      "박 수 또는 체크아웃",
+      "수입(금액)",
+    ]);
+  });
+
+  it("예약을 날짜별로 나누고 나머지 원은 첫날에", () => {
+    const days = expandBooking(parseAirbnb(KO).bookings[0]);
+    expect(
+      days.map((d) => [d.date, d.sold, d.netRevenue, d.source, d.bookingRef]),
+    ).toEqual([
+      ["2026-11-03", true, 125001, "airbnb", "HMABC123"],
+      ["2026-11-04", true, 125000, "airbnb", "HMABC123"],
+    ]);
+  });
+
+  it("숙소를 고르고, 덮어쓰기·판매 불가 충돌·같은 값(건너뜀)을 알려 준다", () => {
+    const t = parseAirbnb(KO);
+    const existing = new Map<string, DailyRecord>([
+      [
+        "2026-11-03",
+        {
+          ...emptyDay("2026-11-03"),
+          sold: true,
+          netRevenue: 125001,
+          source: "airbnb",
+          bookingRef: "HMABC123",
+          note: "메모",
+        },
+      ],
+      [
+        "2026-11-04",
+        { ...emptyDay("2026-11-04"), unavailable: true, reason: "owner" },
+      ],
+    ]);
+    const p = planImport(t, "온기로 1호점", existing);
+    expect(p.records.map((r) => r.date)).toEqual(["2026-11-04"]);
+    expect(p.unchanged).toBe(1);
+    expect(p.unavailableConflicts).toEqual(["2026-11-04"]);
+    expect(p.overwrites).toEqual([]);
+    const all = planImport(t, null, new Map());
+    expect(all.records.map((r) => r.date)).toEqual([
+      "2026-11-03",
+      "2026-11-04",
+      "2026-11-20",
+    ]);
+  });
+
+  it("한 파일 안에서 예약이 겹치면 알린다", () => {
+    const t = parseAirbnb(
+      tsv([
+        ["시작일", "박", "수입"],
+        ["2026-11-01", "2", "200000"],
+        ["2026-11-02", "1", "90000"],
+      ]),
+    );
+    const p = planImport(t, null, new Map());
+    expect(p.overlaps).toEqual(["2026-11-02"]);
+    expect(p.records.find((r) => r.date === "2026-11-02")?.netRevenue).toBe(
+      90000,
+    );
+  });
+});
