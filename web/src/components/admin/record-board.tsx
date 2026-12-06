@@ -14,6 +14,7 @@ import {
   UNAVAILABLE_REASONS,
   validateCosts,
   validateDaily,
+  markUnavailable,
   type CostItem,
   type CostKind,
   type DailyRecord,
@@ -62,6 +63,10 @@ export function RecordBoard({ branchId }: { branchId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
+  // 기간 판매 불가 (운영 전·휴업 등): 이 달 안의 날짜(일)
+  const [rangeFrom, setRangeFrom] = useState("1");
+  const [rangeTo, setRangeTo] = useState("1");
+  const [rangeReason, setRangeReason] = useState<UnavailableReason>("closed");
 
   const fetchMonth = useCallback(
     () =>
@@ -141,6 +146,26 @@ export function RecordBoard({ branchId }: { branchId: string }) {
     next.set(date, r);
     setDraft(next);
   };
+
+  function applyRange() {
+    const pad = (x: string) => `${month}-${x.padStart(2, "0")}`;
+    const ups = markUnavailable(
+      pad(rangeFrom),
+      pad(rangeTo),
+      rangeReason,
+      dayOf,
+    );
+    if (ups.length === 0) {
+      setMessage("바꿀 날이 없습니다 (판매한 날은 건너뜁니다).");
+      return;
+    }
+    const next = new Map(draft);
+    for (const r of ups) next.set(r.date, r);
+    setDraft(next);
+    setMessage(
+      `${ups.length}일을 '${UNAVAILABLE_LABELS[rangeReason]}'(으)로 표시했습니다. '변경 저장'을 눌러야 저장됩니다.`,
+    );
+  }
 
   function goMonth(n: number) {
     if (
@@ -266,6 +291,58 @@ export function RecordBoard({ branchId }: { branchId: string }) {
 
       <Card>
         <CardHead title="날짜별 기록" />
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">기간 판매 불가</span>
+          <select
+            className={cell}
+            value={rangeFrom}
+            aria-label="시작일"
+            disabled={busy}
+            onChange={(e) => setRangeFrom(e.target.value)}
+          >
+            {dates.map((d) => (
+              <option key={d} value={String(Number(d.slice(8)))}>
+                {Number(d.slice(8))}일
+              </option>
+            ))}
+          </select>
+          ~
+          <select
+            className={cell}
+            value={rangeTo}
+            aria-label="종료일"
+            disabled={busy}
+            onChange={(e) => setRangeTo(e.target.value)}
+          >
+            {dates.map((d) => (
+              <option key={d} value={String(Number(d.slice(8)))}>
+                {Number(d.slice(8))}일
+              </option>
+            ))}
+          </select>
+          <select
+            className={cell}
+            value={rangeReason}
+            aria-label="사유"
+            disabled={busy}
+            onChange={(e) =>
+              setRangeReason(e.target.value as UnavailableReason)
+            }
+          >
+            {UNAVAILABLE_REASONS.map((k) => (
+              <option key={k} value={k}>
+                {UNAVAILABLE_LABELS[k]}
+              </option>
+            ))}
+          </select>
+          <Button size="sm" disabled={busy} onClick={applyRange}>
+            표시
+          </Button>
+          <span className="text-ink-2">
+            예: 문 열기 전 날은 &lsquo;운영 전·휴업&rsquo;으로 (가동률에서
+            빠집니다)
+          </span>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[44rem] text-left text-sm">
             <thead className="bg-surface-2">

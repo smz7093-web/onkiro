@@ -445,7 +445,7 @@ service cloud.firestore {
         && !(d.sold && d.unavailable)
         && d.netRevenue is int && d.netRevenue >= 0 && d.netRevenue <= 1000000000
         && (d.sold || d.netRevenue == 0)
-        && (d.unavailable ? d.reason in ['maintenance', 'owner', 'other'] : d.reason == null)
+        && (d.unavailable ? d.reason in ['closed', 'maintenance', 'owner', 'other'] : d.reason == null)
         && d.note is string && d.note.size() <= 200
         && d.source in ['manual', 'airbnb']
         && (d.bookingRef == null || (d.bookingRef is string && d.bookingRef.size() <= 30))

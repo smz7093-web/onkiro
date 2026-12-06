@@ -1316,6 +1316,35 @@ describe("지점 실적 dailyRecords·monthlyCosts·recordLog (DAT-01, 12/6)", (
         }),
       ),
     );
+    // 운영 전·휴업 (12/7)
+    await assertSucceeds(
+      setDoc(
+        doc(db, "branches/b1/dailyRecords/2026-10-01"),
+        day("pm", {
+          date: "2026-10-01",
+          sold: false,
+          netRevenue: 0,
+          unavailable: true,
+          reason: "closed",
+          source: "manual",
+          bookingRef: null,
+        }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(db, "branches/b1/dailyRecords/2026-10-02"),
+        day("pm", {
+          date: "2026-10-02",
+          sold: false,
+          netRevenue: 0,
+          unavailable: true,
+          reason: "vacation",
+          source: "manual",
+          bookingRef: null,
+        }),
+      ),
+    );
   });
 
   it("월 운영비: 형식대로, 30개까지", async () => {

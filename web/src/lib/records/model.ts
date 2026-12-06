@@ -7,9 +7,11 @@
 
 import { splitTable } from "../table";
 
-export type UnavailableReason = "maintenance" | "owner" | "other";
+export type UnavailableReason = "closed" | "maintenance" | "owner" | "other";
 
 export const UNAVAILABLE_LABELS: Record<UnavailableReason, string> = {
+  // 문 열기 전·쉬는 기간 (1호점은 2026-10-17 오픈 — 그 전 날은 가동률 분모에서 뺀다)
+  closed: "운영 전·휴업",
   maintenance: "정비·공사",
   owner: "소유주 사용",
   other: "기타",
@@ -143,6 +145,23 @@ export function validateCosts(items: CostItem[]): string[] {
   return e;
 }
 
+// 기간을 한꺼번에 판매 불가로 (판매한 날은 건드리지 않는다). 바뀌는 날만 돌려준다
+export function markUnavailable(
+  from: string,
+  to: string,
+  reason: UnavailableReason,
+  current: (date: string) => DailyRecord,
+): DailyRecord[] {
+  if (!isDate(from) || !isDate(to) || from > to) return [];
+  const out: DailyRecord[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const r = current(d);
+    if (r.sold || (r.unavailable && r.reason === reason)) continue;
+    out.push({ ...r, unavailable: true, reason, source: "manual" });
+  }
+  return out;
+}
+
 // 빈 기록 = 저장할 필요가 없는 날 (판매도, 판매 불가도, 메모도 없음)
 export const isEmptyDay = (r: DailyRecord) =>
   !r.sold && !r.unavailable && r.netRevenue === 0 && !r.note.trim();
@@ -239,13 +258,13 @@ export const AIRBNB_COLUMN_LABELS: Record<AirbnbColumn, string> = {
 // 앞쪽 규칙이 먼저. 같은 칸이 둘이면 앞의 것만
 const AIRBNB_RULES: [AirbnbColumn, RegExp][] = [
   ["code", /^(확인코드|예약코드|confirmationcode)$/i],
-  ["gross", /^(총수입|grossearnings)$/i],
+  ["gross", /^(총수입|호스팅총수입|grossearnings)$/i],
   ["earnings", /^(수입|예상수입|호스트수입|earnings|expectedearnings)$/i],
   ["amount", /^(금액|amount)$/i],
   ["start", /^(시작일|체크인|체크인날짜|startdate|checkin|check-in)$/i],
   ["end", /^(종료일|체크아웃|체크아웃날짜|enddate|checkout|check-out)$/i],
   ["nights", /^(박|박수|숙박일수|#ofnights|nights)$/i],
-  ["listing", /^(숙소|숙소이름|listing)$/i],
+  ["listing", /^(숙소|숙소이름|리스팅|listing)$/i],
   ["status", /^(상태|예약상태|status)$/i],
   ["type", /^(유형|종류|type)$/i],
 ];

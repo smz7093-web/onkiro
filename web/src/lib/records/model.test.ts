@@ -5,6 +5,7 @@ import {
   emptyDay,
   expandBooking,
   isDate,
+  markUnavailable,
   parseAirbnb,
   parseDate,
   parseWon,
@@ -65,6 +66,23 @@ describe("검사", () => {
       1,
     );
   });
+  it("기간 판매 불가: 판매한 날·이미 같은 사유인 날은 건너뛴다", () => {
+    const cur = (d: string) =>
+      d === "2026-10-03"
+        ? { ...emptyDay(d), sold: true, netRevenue: 1000 }
+        : d === "2026-10-04"
+          ? { ...emptyDay(d), unavailable: true, reason: "closed" as const }
+          : emptyDay(d);
+    expect(
+      markUnavailable("2026-10-01", "2026-10-05", "closed", cur).map(
+        (r) => r.date,
+      ),
+    ).toEqual(["2026-10-01", "2026-10-02", "2026-10-05"]);
+    expect(markUnavailable("2026-10-05", "2026-10-01", "closed", cur)).toEqual(
+      [],
+    );
+  });
+
   it("운영비 항목", () => {
     expect(
       validateCosts([{ name: "전기", amount: 50000, kind: "variable" }]),
@@ -213,6 +231,32 @@ describe("에어비앤비 가져오기", () => {
     expect(t.missing).toEqual([]);
     expect(t.bookings[0]).toMatchObject({ nights: 3, earnings: 300000 });
     expect(t.bookings[1].skip).toBe("취소된 예약");
+  });
+
+  it("실제 에어비앤비 수입 내역 CSV 모양 (12/7 PM 파일): Payout(영어)·'금액' 두 칸·리스팅·따옴표 쉼표", () => {
+    // 값·코드는 가짜. 첫 '금액' = 수수료·세금 뺀 호스트 수입, 둘째 '금액' = Payout 줄의 송금액
+    const t = parseAirbnb(
+      [
+        "﻿날짜,입금 예정일,종류,예약 코드,예약 상태,예약일,시작일,종료일,숙박일 수,게스트,연락처,성인,어린이,유아,리스팅,세부 정보,결제 참조 번호,통화 단위,금액,금액,서비스 수수료,신속 수령 수수료,청소비,호스팅 총수입,에어비앤비가 수금 및 납부한 세금,서비스 수수료에 부과되는 판매세,수입 발생 연도",
+        '12/06/2026,12/11/2026,Payout,,,,,,,,,,,,,"주식회사 가나, 0000 (KRW)(으)로 이체",,KRW,,100000.00,,,,,,,',
+        '12/06/2026,,예약,HMTEST0001,게스트 후기 기다리는 중,11/27/2026,12/05/2026,12/07/2026,2,게스트,연락처,2,0,0,가나스테이,,,KRW,200001.00,,"37,000",,15000.00,240000.00,0.00,"3,000",2026',
+      ].join(NL),
+    );
+    expect(t.missing).toEqual([]);
+    expect(t.listings).toEqual(["가나스테이"]);
+    expect(t.bookings[0].skip).toBe("예약이 아닌 줄 (Payout)");
+    expect(t.bookings[1]).toMatchObject({
+      code: "HMTEST0001",
+      start: "2026-12-05",
+      nights: 2,
+      earnings: 200001,
+      errors: [],
+    });
+    const p = planImport(t, null, new Map());
+    expect(p.records.map((r) => [r.date, r.netRevenue])).toEqual([
+      ["2026-12-05", 100001],
+      ["2026-12-06", 100000],
+    ]);
   });
 
   it("필요한 칸이 없으면 알린다", () => {
