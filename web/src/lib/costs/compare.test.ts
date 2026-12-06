@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canEditEntry,
   canReviewEntry,
+  isSelfReviewed,
   compareCosts,
   evidenceFileError,
   validateCostDraft,
@@ -103,6 +104,18 @@ describe("실제 공사비 비교 (CON-07, 11.5)", () => {
     expect(
       canReviewEntry({ status: "pending", enteredBy: "pm" }, "pm", true),
     ).toBe(false);
+    // 관리자는 본인 입력 건도 검수 (12/6), 검수 완료 건은 관리자도 다시 못 함
+    expect(
+      canReviewEntry({ status: "pending", enteredBy: "pm" }, "pm", true, true),
+    ).toBe(true);
+    expect(
+      canReviewEntry({ status: "approved", enteredBy: "pm" }, "pm", true, true),
+    ).toBe(false);
+    expect(isSelfReviewed({ enteredBy: "pm", reviewedBy: "pm" })).toBe(true);
+    expect(isSelfReviewed({ enteredBy: "pm", reviewedBy: "seokwon" })).toBe(
+      false,
+    );
+    expect(isSelfReviewed({ enteredBy: "pm", reviewedBy: null })).toBe(false);
     expect(
       canReviewEntry({ status: "approved", enteredBy: "x" }, "pm", true),
     ).toBe(false);

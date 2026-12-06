@@ -380,9 +380,10 @@ service cloud.firestore {
           && request.resource.data.rejectReason == null
           && request.resource.data.updatedAt == request.time;
         // 검수: 본인이 입력하지 않은 검수 대기 건만 (두 사람 확인, 11/26 PM 결정). 반려는 사유 필수
+        // 관리자는 본인이 입력한 건도 검수한다 (12/6 PM 결정: 관리 계정은 PM 혼자 — 화면에 '본인 검수' 표시)
         allow update: if hasPerm('canReviewCosts')
           && resource.data.status == 'pending'
-          && resource.data.enteredBy != request.auth.uid
+          && (resource.data.enteredBy != request.auth.uid || isAdmin())
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['status', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'rejectReason'])
           && request.resource.data.status in ['approved', 'rejected']

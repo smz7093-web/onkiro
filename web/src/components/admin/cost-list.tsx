@@ -12,6 +12,8 @@ import { useStaff } from "./staff-context";
 export function CostList() {
   const { user, permissions } = useStaff();
   const allowed = can(permissions, "canReviewCosts");
+  // 관리자는 본인이 입력한 건도 검수한다 (12/6)
+  const isAdmin = permissions.role === "admin";
   const [rows, setRows] = useState<
     { b: BranchSummary; pending: number; mine: number; total: number }[] | null
   >(null);
@@ -28,8 +30,12 @@ export function CostList() {
             const pending = costs.filter((c) => c.status === "pending");
             return {
               b,
-              pending: pending.filter((c) => c.enteredBy !== user.uid).length,
-              mine: pending.filter((c) => c.enteredBy === user.uid).length,
+              pending: pending.filter(
+                (c) => isAdmin || c.enteredBy !== user.uid,
+              ).length,
+              mine: isAdmin
+                ? 0
+                : pending.filter((c) => c.enteredBy === user.uid).length,
               total: costs.length,
             };
           }),
@@ -40,7 +46,7 @@ export function CostList() {
     return () => {
       cancelled = true;
     };
-  }, [allowed, user.uid]);
+  }, [allowed, isAdmin, user.uid]);
 
   if (!allowed)
     return (
@@ -55,8 +61,9 @@ export function CostList() {
       <h1 className="text-2xl font-semibold">실제 공사비</h1>
       <p className="text-base text-ink-2">
         지점별로 공정·자재·비용·공기와 증빙을 입력하면, 입력하지 않은 다른
-        담당자가 검수합니다. 검수가 끝난 금액만 기준 진단의 예측과 공정별로
-        비교합니다(예비비 제외).
+        담당자가 검수합니다. 관리자는 본인이 입력한 건도 검수할 수 있고, 기록에
+        &lsquo;본인 검수&rsquo;로 남습니다. 검수가 끝난 금액만 기준 진단의
+        예측과 공정별로 비교합니다(예비비 제외).
       </p>
       {error ? (
         <p role="alert" className="text-base">

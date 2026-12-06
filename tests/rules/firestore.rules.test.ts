@@ -583,6 +583,17 @@ describe("실제 공사비·기준 진단 (CON-07, 11.5)", () => {
     await assertFails(deleteDoc(doc(seokwon(), "branches/b1/costs/c1")));
   });
 
+  it("관리자는 본인이 입력한 건도 검수한다 (12/6), 운영팀은 본인 건 검수 불가", async () => {
+    await assertSucceeds(setDoc(doc(admin(), "branches/b1/costs/c6"), cost("pm")));
+    await assertSucceeds(
+      updateDoc(doc(admin(), "branches/b1/costs/c6"), review("pm", "approved", null)),
+    );
+    await assertSucceeds(setDoc(doc(seokwon(), "branches/b1/costs/c7"), cost("seokwon")));
+    await assertFails(
+      updateDoc(doc(seokwon(), "branches/b1/costs/c7"), review("seokwon", "approved", null)),
+    );
+  });
+
   it("검수 대기 건은 입력한 본인이 지운다", async () => {
     await assertSucceeds(setDoc(doc(admin(), "branches/b1/costs/c5"), cost("pm")));
     await assertFails(deleteDoc(doc(seokwon(), "branches/b1/costs/c5")));

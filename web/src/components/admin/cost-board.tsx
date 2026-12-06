@@ -6,6 +6,7 @@ import { getBranch } from "@/lib/branches/store";
 import {
   canEditEntry,
   canReviewEntry,
+  isSelfReviewed,
   compareCosts,
   COST_LIMITS,
   COST_STATUS_LABEL,
@@ -115,7 +116,7 @@ export function CostBoard({ branchId }: { branchId: string }) {
 
   const cmp = compareCosts(estimate, entries);
   const pendingForMe = entries.filter((e) =>
-    canReviewEntry(e, user.uid, true),
+    canReviewEntry(e, user.uid, true, isAdmin),
   ).length;
 
   return (
@@ -233,7 +234,7 @@ export function CostBoard({ branchId }: { branchId: string }) {
               key={e.id}
               branchId={branchId}
               entry={e}
-              canReview={canReviewEntry(e, user.uid, true)}
+              canReview={canReviewEntry(e, user.uid, true, isAdmin)}
               canEdit={canEditEntry(e, user.uid, isAdmin)}
               onEdit={() => setEditing(e)}
               onChanged={reload}
@@ -413,8 +414,12 @@ function CostEntryCard({
         </span>
         {e.reviewedAt && (
           <span>
-            {e.status === "approved" ? "검수" : "반려"} {e.reviewedByName ?? ""}{" "}
-            · {dateTime(e.reviewedAt)}
+            {e.status === "approved"
+              ? isSelfReviewed(e)
+                ? "본인 검수"
+                : "검수"
+              : "반려"}{" "}
+            {e.reviewedByName ?? ""} · {dateTime(e.reviewedAt)}
           </span>
         )}
       </div>
@@ -453,7 +458,7 @@ function CostEntryCard({
                   )
                 }
               >
-                검수 완료
+                {e.enteredBy === user.uid ? "본인 검수 완료" : "검수 완료"}
               </Button>
               <Button
                 size="sm"

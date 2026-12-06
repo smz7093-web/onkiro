@@ -120,13 +120,24 @@ export function compareCosts(
 }
 
 // 검수할 수 있는지: 공사비 검수 권한이 있고, 본인이 입력한 건이 아니어야 한다 (두 사람 확인, 11/26 PM 결정)
+// 관리자는 본인이 입력한 건도 검수한다 (12/6 PM 결정: 관리 계정은 PM 혼자). 운영팀은 다른 사람이 입력한 건만
 export function canReviewEntry(
   entry: Pick<CostEntry, "status" | "enteredBy">,
   uid: string,
   hasReviewPerm: boolean,
+  isAdmin = false,
 ) {
-  return hasReviewPerm && entry.status === "pending" && entry.enteredBy !== uid;
+  return (
+    hasReviewPerm &&
+    entry.status === "pending" &&
+    (entry.enteredBy !== uid || isAdmin)
+  );
 }
+
+// 입력한 사람이 직접 검수한 건 (화면에 '본인 검수'로 표시)
+export const isSelfReviewed = (
+  entry: Pick<CostEntry, "enteredBy" | "reviewedBy">,
+) => !!entry.reviewedBy && entry.reviewedBy === entry.enteredBy;
 
 // 고칠 수 있는지: 검수 완료 전이고, 입력한 본인이거나 관리자
 export function canEditEntry(

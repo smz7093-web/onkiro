@@ -20,7 +20,7 @@ const MENUS: { href: string; label: string; d: string[]; desc: string }[] = [
     href: "/admin/costs",
     label: "실제 공사비",
     d: [],
-    desc: "지점별 공정·자재·비용·공기·증빙 입력 → 입력하지 않은 다른 담당자가 검수 → 기준 진단 예측과 공정별 비교(예비비 제외) (CON-07). 공사비 검수 권한(석원)·관리자",
+    desc: "지점별 공정·자재·비용·공기·증빙 입력 → 입력하지 않은 다른 담당자가 검수(관리자는 본인 검수 가능) → 기준 진단 예측과 공정별 비교(예비비 제외) (CON-07). 공사비 검수 권한(석원)·관리자",
   },
   {
     href: "/admin/reservations",
