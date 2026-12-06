@@ -6,6 +6,7 @@ import {
   expandBooking,
   isDate,
   markUnavailable,
+  operationStart,
   parseAirbnb,
   parseDate,
   parseWon,
@@ -111,9 +112,11 @@ describe("월 요약", () => {
         { name: "관리비", amount: 100000, kind: "fixed" },
         { name: "청소", amount: 60000, kind: "variable" },
       ],
+      "2026-10-31", // 첫 숙박일이 지난달 → 이 달은 모두 계산
     );
     expect(s).toEqual({
       days: 30,
+      countedDays: 30,
       unavailableDays: 1,
       availableDays: 29,
       nightsSold: 2,
@@ -127,12 +130,58 @@ describe("월 요약", () => {
       recordedDays: 3,
     });
   });
-  it("기록이 없는 달", () => {
-    const s = summarizeMonth("2026-12", [], []);
+  it("기록이 없는 달 (운영 시작 뒤)", () => {
+    const s = summarizeMonth("2026-12", [], [], "2026-10-31");
     expect(s.occupancy).toBe(0);
     expect(s.adr).toBeNull();
     expect(s.net).toBe(0);
     expect(s.recordedDays).toBe(0);
+  });
+
+  it("가동률은 첫 숙박일부터 (12/7 PM): 그 전 날·그 전 판매 불가일은 빼고, 순매출·운영비는 모두 센다", () => {
+    const recs = [
+      day("2026-10-05", { unavailable: true, reason: "maintenance" }), // 첫 숙박 전 → 빼기
+      day("2026-10-31", { sold: true, netRevenue: 239869 }),
+    ];
+    const costs = [{ name: "관리비", amount: 50000, kind: "fixed" as const }];
+    const s = summarizeMonth("2026-10", recs, costs, "2026-10-31");
+    expect(s).toMatchObject({
+      countedDays: 1,
+      unavailableDays: 0,
+      availableDays: 1,
+      nightsSold: 1,
+      occupancy: 1,
+      revenue: 239869,
+      costTotal: 50000,
+      net: 189869,
+    });
+    // 첫 숙박 전 달·숙박 기록이 없는 지점: 가동률 없음
+    expect(
+      summarizeMonth("2026-09", [], costs, "2026-10-31").occupancy,
+    ).toBeNull();
+    expect(summarizeMonth("2026-09", [], costs, null)).toMatchObject({
+      countedDays: 0,
+      occupancy: null,
+      net: -50000,
+    });
+  });
+
+  it("운영 시작일: 저장된 첫 숙박일과 이 달 화면의 판매일 중 이른 날", () => {
+    // 첫 숙박이 지난달 → 그대로
+    expect(operationStart("2026-10-31", "2026-11", ["2026-11-07"])).toBe(
+      "2026-10-31",
+    );
+    // 첫 숙박이 이 달 → 화면 값 (판매를 고치는 중)
+    expect(operationStart("2026-10-31", "2026-10", ["2026-10-20"])).toBe(
+      "2026-10-20",
+    );
+    expect(operationStart("2026-10-31", "2026-10", [])).toBeNull();
+    // 첫 숙박이 다음 달인데 이 달에 판매를 넣는 중
+    expect(operationStart("2026-11-07", "2026-10", ["2026-10-31"])).toBe(
+      "2026-10-31",
+    );
+    expect(operationStart("2026-11-07", "2026-10", [])).toBe("2026-11-07");
+    expect(operationStart(null, "2026-10", [])).toBeNull();
   });
 });
 

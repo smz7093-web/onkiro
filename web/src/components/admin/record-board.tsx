@@ -15,12 +15,14 @@ import {
   validateCosts,
   validateDaily,
   markUnavailable,
+  operationStart,
   type CostItem,
   type CostKind,
   type DailyRecord,
   type UnavailableReason,
 } from "@/lib/records/model";
 import {
+  firstSoldDate,
   listLog,
   listMonth,
   loadCosts,
@@ -63,6 +65,7 @@ export function RecordBoard({ branchId }: { branchId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [firstSold, setFirstSold] = useState<string | null>(null);
   // 기간 판매 불가 (운영 전·휴업 등): 이 달 안의 날짜(일)
   const [rangeFrom, setRangeFrom] = useState("1");
   const [rangeTo, setRangeTo] = useState("1");
@@ -74,11 +77,13 @@ export function RecordBoard({ branchId }: { branchId: string }) {
         listMonth(branchId, month),
         loadCosts(branchId, month),
         listLog(branchId),
+        firstSoldDate(branchId),
       ]),
     [branchId, month],
   );
   const apply = useCallback(
-    ([days, c, l]: Awaited<ReturnType<typeof fetchMonth>>) => {
+    ([days, c, l, first]: Awaited<ReturnType<typeof fetchMonth>>) => {
+      setFirstSold(first);
       const m = new Map(days.map((d) => [d.date, d]));
       setSaved(m);
       setDraft(new Map(m));
@@ -119,7 +124,12 @@ export function RecordBoard({ branchId }: { branchId: string }) {
   const costsChanged =
     costs !== null && JSON.stringify(costs) !== JSON.stringify(costDraft);
   const costErrors = validateCosts(costDraft);
-  const summary = summarizeMonth(month, [...draft.values()], costDraft);
+  const start = operationStart(
+    firstSold,
+    month,
+    [...draft.values()].filter((r) => r.sold).map((r) => r.date),
+  );
+  const summary = summarizeMonth(month, [...draft.values()], costDraft, start);
 
   if (!allowed)
     return (
@@ -253,10 +263,18 @@ export function RecordBoard({ branchId }: { branchId: string }) {
         ))}
       </dl>
       <p className="-mt-3 text-sm text-ink-2">
-        가동률 = 판매 박 ÷ 판매 가능일({summary.days}일 − 판매 불가{" "}
-        {summary.unavailableDays}일 = {summary.availableDays}일). 순매출은
-        플랫폼 수수료를 뺀 호스트 수입. 기록한 날 {summary.recordedDays}/
-        {summary.days}일{dirty && " · 저장하지 않은 변경 포함"}
+        {start === null
+          ? "아직 숙박 기록이 없어 가동률을 계산하지 않습니다(첫 숙박일부터 계산)."
+          : start > `${month}-31`
+            ? `첫 숙박일(${start}) 전 달이라 가동률을 계산하지 않습니다.`
+            : `가동률 = 판매 박 ÷ 판매 가능일(${
+                summary.countedDays < summary.days
+                  ? `첫 숙박일 ${Number(start.slice(5, 7))}/${Number(start.slice(8))}부터 ${summary.countedDays}일`
+                  : `${summary.days}일`
+              } − 판매 불가 ${summary.unavailableDays}일 = ${summary.availableDays}일).`}{" "}
+        순매출은 플랫폼 수수료를 뺀 호스트 수입. 기록한 날{" "}
+        {summary.recordedDays}/{summary.days}일
+        {dirty && " · 저장하지 않은 변경 포함"}
       </p>
 
       {importing ? (
@@ -339,8 +357,8 @@ export function RecordBoard({ branchId }: { branchId: string }) {
             표시
           </Button>
           <span className="text-ink-2">
-            예: 문 열기 전 날은 &lsquo;운영 전·휴업&rsquo;으로 (가동률에서
-            빠집니다)
+            첫 숙박일 전 날은 자동으로 가동률에서 빠집니다. 그 뒤 쉬거나 정비한
+            날을 표시하세요.
           </span>
         </div>
         <div className="overflow-x-auto">

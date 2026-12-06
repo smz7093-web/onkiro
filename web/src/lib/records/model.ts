@@ -1,7 +1,7 @@
 // 지점 실적 (DAT-01, task.md 11.6). 1·2호점은 집 한 채 단위로 판매한다(12/6 PM) → 하루 0박 또는 1박.
 // branches/{지점}/dailyRecords/{yyyy-mm-dd}: 판매 여부·순매출·판매 불가(사유)·출처
 // branches/{지점}/monthlyCosts/{yyyy-mm}: 운영비 항목(이름·금액·고정/변동)
-// 월 순매출·가동률(판매 가능일 기준)·운영비·차감 후 금액은 여기서 계산한다. 예측과의 비교(DAT-02)는
+// 월 순매출·가동률(첫 숙박일 이후 판매 가능일 기준)·운영비·차감 후 금액은 여기서 계산한다. 예측과의 비교(DAT-02)는
 // 11.5에서 지점마다 연결한 기준 진단(costBaselines/{지점})을 쓴다.
 // 이 파일은 React·Firebase를 import하지 않는다.
 
@@ -10,8 +10,8 @@ import { splitTable } from "../table";
 export type UnavailableReason = "closed" | "maintenance" | "owner" | "other";
 
 export const UNAVAILABLE_LABELS: Record<UnavailableReason, string> = {
-  // 문 열기 전·쉬는 기간 (1호점은 2026-10-17 오픈 — 그 전 날은 가동률 분모에서 뺀다)
-  closed: "운영 전·휴업",
+  // 쉬는 기간 (운영 시작 전 날은 첫 숙박일 기준으로 자동으로 빠진다, 12/7)
+  closed: "휴업",
   maintenance: "정비·공사",
   owner: "소유주 사용",
   other: "기타",
@@ -181,10 +181,11 @@ export const emptyDay = (date: string): DailyRecord => ({
 
 export interface MonthSummary {
   days: number; // 그 달 날 수
-  unavailableDays: number;
-  availableDays: number; // 판매 가능일 = 날 수 − 판매 불가일
+  countedDays: number; // 가동률 계산에 넣는 날 = 운영 시작일(첫 숙박일) 이후 날 수
+  unavailableDays: number; // 그중 판매 불가일
+  availableDays: number; // 판매 가능일 = 계산에 넣는 날 − 판매 불가일
   nightsSold: number;
-  occupancy: number | null; // 판매 박 ÷ 판매 가능일 (판매 가능일이 0이면 null)
+  occupancy: number | null; // 판매 박 ÷ 판매 가능일 (운영 시작 전 달·판매 가능일 0이면 null)
   revenue: number; // 월 순매출
   adr: number | null; // 판매 1박당 평균 순매출
   fixedCost: number;
@@ -194,17 +195,38 @@ export interface MonthSummary {
   recordedDays: number; // 기록이 있는 날 (입력이 빠진 달을 알아보기 위해)
 }
 
+// 운영 시작일 = 그 지점의 첫 숙박일 (12/7 PM: 가동률은 첫 숙박이 발생한 날부터 계산).
+// firstSold = 저장된 기록 중 가장 이른 판매일, monthSold = 이 달 화면(저장 전 포함)의 판매일.
+// 첫 숙박일이 이 달 안이면 화면 값이 우선(판매를 고치는 중일 수 있어서)
+export function operationStart(
+  firstSold: string | null,
+  month: string,
+  monthSold: string[],
+): string | null {
+  const candidates = [...monthSold.filter((d) => d.startsWith(`${month}-`))];
+  if (firstSold && !firstSold.startsWith(`${month}-`))
+    candidates.push(firstSold);
+  return candidates.length ? candidates.sort()[0] : null;
+}
+
+// start = 운영 시작일(첫 숙박일). 그 전 날은 가동률에서 뺀다(없으면 아직 운영 시작 전 → 가동률 없음).
+// 순매출·운영비는 날짜와 상관없이 모두 센다
 export function summarizeMonth(
   month: string,
   records: DailyRecord[],
   costs: CostItem[],
+  start: string | null,
 ): MonthSummary {
   const days = daysInMonth(month);
+  const counted = start ? days.filter((d) => d >= start) : [];
+  const countedSet = new Set(counted);
   const inMonth = records.filter((r) => r.date.startsWith(`${month}-`));
-  const unavailableDays = inMonth.filter((r) => r.unavailable).length;
+  const unavailableDays = inMonth.filter(
+    (r) => r.unavailable && countedSet.has(r.date),
+  ).length;
   const nightsSold = inMonth.filter((r) => r.sold).length;
   const revenue = inMonth.reduce((n, r) => n + r.netRevenue, 0);
-  const availableDays = days.length - unavailableDays;
+  const availableDays = counted.length - unavailableDays;
   const fixedCost = costs
     .filter((c) => c.kind === "fixed")
     .reduce((n, c) => n + c.amount, 0);
@@ -213,6 +235,7 @@ export function summarizeMonth(
     .reduce((n, c) => n + c.amount, 0);
   return {
     days: days.length,
+    countedDays: counted.length,
     unavailableDays,
     availableDays,
     nightsSold,

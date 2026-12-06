@@ -66,6 +66,19 @@ export async function listDays(
 export const listMonth = (branchId: string, month: string) =>
   listDays(branchId, `${month}-01`, `${month}-31`);
 
+// 그 지점의 첫 숙박일 (가동률 계산 시작일, 12/7 PM). 판매 기록이 없으면 null
+export async function firstSoldDate(branchId: string): Promise<string | null> {
+  const snap = await getDocs(
+    query(
+      daily(branchId),
+      where("sold", "==", true),
+      orderBy(documentId()),
+      limit(1),
+    ),
+  );
+  return snap.empty ? null : snap.docs[0].id;
+}
+
 // 저장할 값: 판매 불가가 아니면 사유는 비운다
 const toDoc = (r: DailyRecord, user: User, userName: string | null) => ({
   date: r.date,

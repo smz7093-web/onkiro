@@ -4,8 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { listBranches, type BranchSummary } from "@/lib/branches/store";
 import { can } from "@/lib/permissions";
-import { summarizeMonth, type MonthSummary } from "@/lib/records/model";
-import { listMonth, loadCosts } from "@/lib/records/store";
+import {
+  operationStart,
+  summarizeMonth,
+  type MonthSummary,
+} from "@/lib/records/model";
+import { firstSoldDate, listMonth, loadCosts } from "@/lib/records/store";
 import { man, pct } from "./format";
 import { useStaff } from "./staff-context";
 
@@ -36,11 +40,17 @@ export function RecordList() {
       .then((bs) =>
         Promise.all(
           bs.map(async (b) => {
-            const [days, costs] = await Promise.all([
+            const [days, costs, first] = await Promise.all([
               listMonth(b.id, month),
               loadCosts(b.id, month),
+              firstSoldDate(b.id),
             ]);
-            return { b, s: summarizeMonth(month, days, costs) };
+            const start = operationStart(
+              first,
+              month,
+              days.filter((d) => d.sold).map((d) => d.date),
+            );
+            return { b, s: summarizeMonth(month, days, costs, start) };
           }),
         ),
       )
