@@ -264,12 +264,32 @@ export function parseLandCharacteristics(raw: unknown): LandFacts {
   };
 }
 
-// ── 4.5 TourAPI 주변 관광지 (직선거리, 경로 기준은 11.7) ─────────────────────
+// ── 4.5 TourAPI 주변 관광지 + 11.7 경로 기준 이동시간 ──────────────────────
+
+// 경로 기준 이동 (카카오모빌리티 자동차 길찾기, 11.7). 도보는 공개 API가 없어
+// 차량 경로 거리가 WALK_MAX_KM 이하일 때만 시속 4km로 추정한다
+export interface TourRoute {
+  mode: "car" | "walk";
+  minutes: number;
+  km: number; // 경로 거리
+}
 
 export interface TourSpot {
   title: string;
-  distanceKm: number;
+  distanceKm: number; // 직선거리
+  route: TourRoute | null; // 경로 조회에 실패하면 null (직선거리로 대신 보인다)
 }
+
+// 경로 조회 전 후보 (좌표 포함)
+export interface TourCandidate {
+  title: string;
+  distanceKm: number;
+  lat: number;
+  lng: number;
+}
+
+export const WALK_MAX_KM = 1.2;
+export const WALK_KMH = 4;
 
 // 두 좌표 사이 직선거리(km)
 export function haversineKm(
@@ -285,12 +305,13 @@ export function haversineKm(
   return 6371 * 2 * Math.asin(Math.sqrt(a));
 }
 
-export function parseTourList(
+// TourAPI 응답 → 직선거리 가까운 순 후보
+export function parseTourCandidates(
   raw: unknown,
   lat: number,
   lng: number,
-  limit = 3,
-): TourSpot[] {
+  limit: number,
+): TourCandidate[] {
   const body =
     isObj(raw) && isObj(raw.response) && isObj(raw.response.body)
       ? raw.response.body
@@ -302,9 +323,69 @@ export function parseTourList(
       const x = num(i.mapx);
       return y === null || x === null
         ? null
-        : { title: str(i.title), distanceKm: haversineKm(lat, lng, y, x) };
+        : {
+            title: str(i.title),
+            distanceKm: haversineKm(lat, lng, y, x),
+            lat: y,
+            lng: x,
+          };
     })
-    .filter((s): s is TourSpot => s !== null && s.title !== "")
+    .filter((s): s is TourCandidate => s !== null && s.title !== "")
     .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, limit);
+}
+
+// 직선거리만 (경로 조회 없이)
+export function parseTourList(
+  raw: unknown,
+  lat: number,
+  lng: number,
+  limit = 3,
+): TourSpot[] {
+  return parseTourCandidates(raw, lat, lng, limit).map((c) => ({
+    title: c.title,
+    distanceKm: c.distanceKm,
+    route: null,
+  }));
+}
+
+// 카카오모빌리티 자동차 길찾기 응답 → 이동. result_code 0 = 성공, 104 = 출발·도착이 5m 이내(0분)
+export function parseDirections(raw: unknown): TourRoute {
+  const r0 =
+    isObj(raw) && Array.isArray(raw.routes) && isObj(raw.routes[0])
+      ? raw.routes[0]
+      : null;
+  if (!r0) throw new Error("길찾기 응답 형식이 다릅니다");
+  const code = num(r0.result_code);
+  if (code === 104) return { mode: "walk", minutes: 0, km: 0 };
+  if (code !== 0)
+    throw new Error(`길찾기 결과 없음 (${code ?? "?"}: ${str(r0.result_msg)})`);
+  const summary = isObj(r0.summary) ? r0.summary : null;
+  const sec = summary ? num(summary.duration) : null;
+  const m = summary ? num(summary.distance) : null;
+  if (sec === null || m === null)
+    throw new Error("길찾기 응답에 시간·거리가 없습니다");
+  const km = m / 1000;
+  return km <= WALK_MAX_KM
+    ? {
+        mode: "walk",
+        minutes: Math.max(1, Math.round((km / WALK_KMH) * 60)),
+        km,
+      }
+    : { mode: "car", minutes: Math.max(1, Math.round(sec / 60)), km };
+}
+
+// 경로가 있는 곳은 이동시간 짧은 순, 경로 조회에 실패한 곳은 그 뒤에 직선거리 순
+export function rankSpots(spots: TourSpot[], limit = 3): TourSpot[] {
+  return [...spots]
+    .sort((a, b) =>
+      a.route && b.route
+        ? a.route.minutes - b.route.minutes || a.route.km - b.route.km
+        : a.route
+          ? -1
+          : b.route
+            ? 1
+            : a.distanceKm - b.distanceKm,
+    )
     .slice(0, limit);
 }

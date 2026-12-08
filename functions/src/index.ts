@@ -531,7 +531,11 @@ export const searchAddress = onCall(
 
 // 빈집 정보 조회 (SIM-02, 03, 04): 건축물대장·토지·주변 관광지를 출처별로 돌려준다.
 export const lookupProperty = onCall(
-  { secrets: [DATA_GO_KR_KEY, VWORLD_API_KEY], timeoutSeconds: 30 },
+  // 카카오 REST 키: 주변 관광지 경로 기준 이동시간 (11.7)
+  {
+    secrets: [DATA_GO_KR_KEY, VWORLD_API_KEY, KAKAO_REST_API_KEY],
+    timeoutSeconds: 30,
+  },
   async (request) => {
     if (!request.auth)
       throw new HttpsError("unauthenticated", "로그인이 필요합니다");
@@ -557,6 +561,7 @@ export const lookupProperty = onCall(
       {
         dataGoKr: DATA_GO_KR_KEY.value().trim(),
         vworld: VWORLD_API_KEY.value().trim(),
+        kakao: KAKAO_REST_API_KEY.value().trim(),
       },
       await externalDeps(),
     );

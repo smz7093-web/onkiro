@@ -8,7 +8,9 @@ import {
   parseJuso,
   parseKakaoAddress,
   parseLandCharacteristics,
+  parseDirections,
   parseTourList,
+  rankSpots,
 } from "./parsers.js";
 import { fetchJson, redact } from "./http.js";
 
@@ -308,8 +310,94 @@ describe("TourAPI 주변 관광지", () => {
     expect(r[0].distanceKm).toBeCloseTo(0, 5);
   });
 
+  it("경로 조회 전에는 route가 비어 있다", () => {
+    const r = parseTourList(
+      {
+        response: {
+          body: {
+            items: { item: [{ title: "a", mapx: "126.66", mapy: "36.6" }] },
+          },
+        },
+      },
+      36.6,
+      126.66,
+    );
+    expect(r[0].route).toBeNull();
+  });
+
   it("직선거리 계산 (홍성읍 → 서울 시청 약 110km)", () => {
     expect(haversineKm(36.6, 126.66, 37.5665, 126.978)).toBeGreaterThan(100);
+  });
+});
+
+describe("카카오모빌리티 길찾기 (11.7)", () => {
+  // 문서 형식: routes[0].result_code·summary.duration(초)·distance(m)
+  const res = (code: number, sec?: number, m?: number) => ({
+    trans_id: "t",
+    routes: [
+      {
+        result_code: code,
+        result_msg: code === 0 ? "길찾기 성공" : "실패",
+        ...(sec === undefined
+          ? {}
+          : { summary: { duration: sec, distance: m } }),
+      },
+    ],
+  });
+
+  it("차량: 초 → 분(반올림, 최소 1분), m → km", () => {
+    expect(parseDirections(res(0, 750, 8300))).toEqual({
+      mode: "car",
+      minutes: 13,
+      km: 8.3,
+    });
+  });
+
+  it("경로 1.2km 이하는 도보(시속 4km 추정)", () => {
+    expect(parseDirections(res(0, 120, 1000))).toEqual({
+      mode: "walk",
+      minutes: 15,
+      km: 1,
+    });
+    expect(parseDirections(res(0, 30, 50))).toMatchObject({ minutes: 1 });
+  });
+
+  it("5m 이내(104)는 0분, 그 밖의 실패 코드·형식 오류는 오류", () => {
+    expect(parseDirections(res(104))).toEqual({
+      mode: "walk",
+      minutes: 0,
+      km: 0,
+    });
+    expect(() => parseDirections(res(1))).toThrow("길찾기 결과 없음");
+    expect(() => parseDirections({ routes: [] })).toThrow("형식");
+    expect(() => parseDirections(res(0))).toThrow("시간·거리");
+  });
+
+  it("이동시간 짧은 순, 경로 없는 곳은 뒤에 직선거리 순, 3곳", () => {
+    const spot = (
+      title: string,
+      distanceKm: number,
+      minutes: number | null,
+    ) => ({
+      title,
+      distanceKm,
+      route:
+        minutes === null
+          ? null
+          : { mode: "car" as const, minutes, km: distanceKm * 1.3 },
+    });
+    expect(
+      rankSpots([
+        spot("가까운데 돌아감", 2, 25),
+        spot("조금 멀지만 빠름", 4, 8),
+        spot("경로 실패", 1, null),
+        spot("중간", 3, 12),
+        spot("경로 실패2", 0.5, null),
+      ]).map((s) => s.title),
+    ).toEqual(["조금 멀지만 빠름", "중간", "가까운데 돌아감"]);
+    expect(
+      rankSpots([spot("b", 2, null), spot("a", 1, null)]).map((s) => s.title),
+    ).toEqual(["a", "b"]);
   });
 });
 

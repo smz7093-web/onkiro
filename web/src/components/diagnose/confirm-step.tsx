@@ -14,6 +14,7 @@ import {
 } from "@/lib/diagnosis/facts";
 import {
   mergeLookup,
+  tourDistanceLabel,
   type MergeResult,
   type Nearby,
 } from "@/lib/diagnosis/lookup";
@@ -243,9 +244,7 @@ export function ConfirmStep() {
                 {nearby.spots.map((s) => (
                   <li key={s.title} className="flex justify-between gap-2">
                     <span>{s.title}</span>
-                    <span className="text-ink-2">
-                      직선 {s.distanceKm.toFixed(1)}km
-                    </span>
+                    <span className="text-ink-2">{tourDistanceLabel(s)}</span>
                   </li>
                 ))}
               </ul>
@@ -255,8 +254,10 @@ export function ConfirmStep() {
               {nearby.source === "demoFixture"
                 ? "시연용 저장 데이터"
                 : "한국관광공사 TourAPI"}{" "}
-              · 조회 {new Date(nearby.fetchedAt).toLocaleString("ko-KR")} ·
-              직선거리이며 경로 기준 이동시간은 준비 중입니다
+              · 조회 {new Date(nearby.fetchedAt).toLocaleString("ko-KR")}
+              {nearby.spots.some((s) => s.route)
+                ? " · 이동시간: 카카오모빌리티 자동차 길찾기(도보는 1.2km 이하에서 시속 4km 추정), 가까운 5곳 중 빠른 3곳"
+                : " · 직선거리"}
             </span>
           </section>
         )}

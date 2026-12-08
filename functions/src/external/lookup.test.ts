@@ -247,6 +247,119 @@ describe("도로명주소 장애 시 카카오 대체 검색 (11/26)", () => {
   });
 });
 
+describe("주변 관광지 경로 기준 (11.7)", () => {
+  const TOUR = {
+    response: {
+      body: {
+        items: {
+          item: [
+            { title: "가까운데 돌아감", mapx: "126.661", mapy: "36.601" },
+            { title: "조금 멀지만 빠름", mapx: "126.70", mapy: "36.62" },
+            { title: "중간", mapx: "126.68", mapy: "36.61" },
+            { title: "넷째", mapx: "126.72", mapy: "36.64" },
+            { title: "다섯째", mapx: "126.74", mapy: "36.65" },
+            { title: "여섯째(경로 조회 안 함)", mapx: "126.9", mapy: "36.8" },
+          ],
+        },
+      },
+    },
+  };
+  // 목적지(경도)에 따라 다른 이동시간
+  const minutesByLng: Record<string, number> = {
+    "126.661": 25,
+    "126.7": 8,
+    "126.68": 12,
+    "126.72": 30,
+    "126.74": 40,
+  };
+  const directions = (url: string) => {
+    const dest = new URL(url).searchParams.get("destination")!.split(",")[0];
+    const min = minutesByLng[String(Number(dest))];
+    if (min === undefined) throw new Error("모르는 목적지");
+    return {
+      routes: [
+        { result_code: 0, summary: { duration: min * 60, distance: 5000 } },
+      ],
+    };
+  };
+
+  it("직선 가까운 5곳의 차량 경로를 찾고 이동시간 짧은 3곳, 다 찾으면 저장", async () => {
+    const urls: string[] = [];
+    const written: string[] = [];
+    const d = deps({
+      fetchJson: async (url, { api, headers }) => {
+        if (api === "tour") return TOUR;
+        if (api === "kakaoDirections") {
+          expect(headers?.Authorization).toBe("KakaoAK k");
+          urls.push(url);
+          return directions(url);
+        }
+        throw new Error(`${api} 실패`);
+      },
+      writeCache: async (api) => {
+        written.push(api);
+      },
+    });
+    const r = await lookupProperty(
+      { pnu: null, lat: 36.6, lng: 126.66 },
+      KEYS,
+      d,
+    );
+    expect(urls).toHaveLength(5);
+    expect(new URL(urls[0]).searchParams.get("origin")).toBe("126.66,36.6");
+    expect(
+      r.tour.ok && r.tour.value.map((s) => [s.title, s.route?.minutes]),
+    ).toEqual([
+      ["조금 멀지만 빠름", 8],
+      ["중간", 12],
+      ["가까운데 돌아감", 25],
+    ]);
+    expect(written).toContain("tour-v3");
+  });
+
+  it("길찾기가 일부 실패하면 그곳은 직선거리로 두고, 저장하지 않는다(다음에 다시 시도)", async () => {
+    const written: string[] = [];
+    const d = deps({
+      fetchJson: async (url, { api }) => {
+        if (api === "tour") return TOUR;
+        if (url.includes("126.7%2C")) throw new Error("길찾기 시간 초과");
+        return directions(url);
+      },
+      writeCache: async (api) => {
+        written.push(api);
+      },
+    });
+    const r = await lookupProperty(
+      { pnu: null, lat: 36.6, lng: 126.66 },
+      KEYS,
+      d,
+    );
+    expect(r.tour.ok).toBe(true);
+    if (!r.tour.ok) return;
+    expect(r.tour.value.map((s) => s.title)).toEqual([
+      "중간",
+      "가까운데 돌아감",
+      "넷째",
+    ]);
+    expect(written).not.toContain("tour-v3");
+  });
+
+  it("카카오 키가 없으면 직선거리 가까운 3곳 (경로 없음)", async () => {
+    const d = deps({ responses: { tour: TOUR } });
+    const r = await lookupProperty(
+      { pnu: null, lat: 36.6, lng: 126.66 },
+      { ...KEYS, kakao: undefined },
+      d,
+    );
+    expect(d.calls).not.toContain("kakaoDirections");
+    expect(r.tour.ok && r.tour.value.map((s) => [s.title, s.route])).toEqual([
+      ["가까운데 돌아감", null],
+      ["중간", null],
+      ["조금 멀지만 빠름", null],
+    ]);
+  });
+});
+
 describe("PNU → 건축물대장 조회 값", () => {
   it("시군구·법정동·대지/산·번·지", () => {
     expect(buildingParams("4480025021203120001")).toEqual({

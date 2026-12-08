@@ -9,16 +9,21 @@ import {
   parseKakaoAddress,
   parseKakaoCandidates,
   parseLandCharacteristics,
-  parseTourList,
+  parseDirections,
+  parseTourCandidates,
+  rankSpots,
   type AddressCandidate,
   type BuildingFacts,
   type LandFacts,
+  type TourRoute,
   type TourSpot,
 } from "./parsers.js";
 
 export const ENDPOINTS = {
   juso: "https://business.juso.go.kr/addrlink/addrLinkApi.do",
   kakaoAddress: "https://dapi.kakao.com/v2/local/search/address.json",
+  // 카카오모빌리티 자동차 길찾기 (11.7, 하루 1만 건 무료). 카카오디벨로퍼스 REST 키 그대로
+  kakaoDirections: "https://apis-navi.kakaomobility.com/v1/directions",
   building: "https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo",
   vworldLand: "https://api.vworld.kr/ned/data/getLandCharacteristics",
   tour: "https://apis.data.go.kr/B551011/KorService2/locationBasedList2",
@@ -68,7 +73,11 @@ export interface Deps {
 const CACHE_DAYS = { juso: 7, building: 30, land: 30, tour: 30 };
 // 캐시 이름. 응답에서 꺼내는 값이 늘면 이름을 바꿔 이전 캐시를 쓰지 않는다 (10/14: 층수·주용도·도로 접면 등 추가)
 // tour: 반경 20km 결과 (10/25 잠시 10km·tour-v2로 바꿨다가 20km로 되돌림)
-const CACHE_API = { building: "building-v2", land: "land-v2", tour: "tour" };
+// tour-v3: 경로 기준 이동시간 포함 (12/8, 11.7)
+const CACHE_API = { building: "building-v2", land: "land-v2", tour: "tour-v3" };
+
+// 경로를 조회할 관광지 수 (직선거리 가까운 순). 이 중 이동시간 짧은 3곳을 보인다
+export const TOUR_ROUTE_CANDIDATES = 5;
 
 // 주변 관광지 조회 반경(m). 사업계획서 2-1도 '반경 20km'로 맞춘다 (PM 결정 10/25)
 export const TOUR_RADIUS_M = 20_000;
@@ -93,13 +102,16 @@ async function cached<T>(
   load: () => Promise<T>,
   // 빈 응답이면 저장하지 않고 실패로 본다. 예전에 저장된 빈 응답도 쓰지 않는다 (10/20)
   isEmpty?: (value: T) => boolean,
+  // false면 이번 값은 돌려주되 저장하지 않는다 (경로 조회가 일부 실패한 관광지 등, 12/8)
+  shouldCache?: (value: T) => boolean,
 ): Promise<Sourced<T>> {
   const hit = await deps.readCache<T>(api, key, days).catch(() => null);
   if (hit && !isEmpty?.(hit.value))
     return { ok: true, value: hit.value, source, fetchedAt: hit.fetchedAt };
   const value = await load();
   if (isEmpty?.(value)) throw new Error(`${api} 응답이 비어 있습니다`);
-  await deps.writeCache(api, key, value).catch(() => {});
+  if (shouldCache?.(value) !== false)
+    await deps.writeCache(api, key, value).catch(() => {});
   return { ok: true, value, source, fetchedAt: deps.now().toISOString() };
 }
 
@@ -265,14 +277,15 @@ export async function lookupProperty(
         throw new Error("좌표가 없어 주변 관광지를 조회할 수 없습니다");
       if (!keys.dataGoKr) throw new Error("공공데이터포털 API 키가 없습니다");
       const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+      let allRouted = false;
       return await cached(
         deps,
         CACHE_API.tour,
         key,
         CACHE_DAYS.tour,
         "tourApi",
-        async () =>
-          parseTourList(
+        async () => {
+          const candidates = parseTourCandidates(
             await deps.fetchJson(
               `${ENDPOINTS.tour}?${qs({
                 serviceKey: keys.dataGoKr!,
@@ -291,7 +304,51 @@ export async function lookupProperty(
             ),
             lat,
             lng,
-          ),
+            TOUR_ROUTE_CANDIDATES,
+          );
+          // 경로 기준 이동 (11.7). 키가 없거나 실패하면 그 관광지는 직선거리로 대신한다
+          allRouted = true;
+          const routeErrors: string[] = [];
+          const spots: TourSpot[] = await Promise.all(
+            candidates.map(async (c) => {
+              let route: TourRoute | null = null;
+              if (keys.kakao)
+                try {
+                  route = parseDirections(
+                    await deps.fetchJson(
+                      `${ENDPOINTS.kakaoDirections}?${qs({
+                        origin: `${lng},${lat}`,
+                        destination: `${c.lng},${c.lat}`,
+                        priority: "RECOMMEND",
+                        summary: "true",
+                      })}`,
+                      {
+                        api: "kakaoDirections",
+                        headers: { Authorization: `KakaoAK ${keys.kakao}` },
+                      },
+                    ),
+                  );
+                } catch (e) {
+                  route = null;
+                  routeErrors.push(e instanceof Error ? e.message : String(e));
+                }
+              if (!route) allRouted = false;
+              return { title: c.title, distanceKm: c.distanceKm, route };
+            }),
+          );
+          // 키 거부·한도 초과 등은 화면에선 직선거리로만 보여 알아채기 어려워 로그에 남긴다
+          if (routeErrors.length)
+            logger.warn("관광지 경로 조회 실패 → 직선거리로 대신함", {
+              failed: routeErrors.length,
+              of: candidates.length,
+              first: routeErrors[0],
+            });
+          return rankSpots(spots);
+        },
+        undefined,
+        // 후보 5곳의 경로를 다 찾았을 때만 30일 저장 (일부 실패는 다음 조회 때 다시 시도 —
+        // 실패한 곳이 실제로는 더 가까울 수 있어서)
+        () => allRouted,
       );
     } catch (e) {
       return fail(e);

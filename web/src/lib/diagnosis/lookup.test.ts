@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialFacts, manualFact } from "./facts";
-import { mergeLookup, type PropertyLookup } from "./lookup";
+import { mergeLookup, tourDistanceLabel, type PropertyLookup } from "./lookup";
 
 const AT = "2026-10-13T05:02:00.000Z";
 const LOOKUP: PropertyLookup = {
@@ -95,5 +95,28 @@ describe("외부 조회 → 확인 단계 값", () => {
       } as PropertyLookup["building"],
     });
     expect(r.facts.floorArea?.source).toBe("demoFixture");
+  });
+});
+
+describe("관광지 이동 표시 (11.7)", () => {
+  it("차량·도보(추정)·경로 없음(직선)", () => {
+    expect(
+      tourDistanceLabel({
+        title: "a",
+        distanceKm: 6,
+        route: { mode: "car", minutes: 13, km: 8.3 },
+      }),
+    ).toBe("차량 13분 · 8.3km");
+    expect(
+      tourDistanceLabel({
+        title: "a",
+        distanceKm: 0.8,
+        route: { mode: "walk", minutes: 15, km: 1 },
+      }),
+    ).toBe("도보 약 15분 · 1.0km");
+    // 12/8 이전에 저장한 진단 (route 없음)
+    expect(tourDistanceLabel({ title: "a", distanceKm: 1.234 })).toBe(
+      "직선 1.2km",
+    );
   });
 });

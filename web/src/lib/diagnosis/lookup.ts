@@ -41,9 +41,27 @@ export interface LandFacts {
   landUse?: string | null;
 }
 
+// 경로 기준 이동 (카카오모빌리티 자동차 길찾기, 11.7). 도보는 경로 1.2km 이하일 때 시속 4km 추정
+export interface TourRoute {
+  mode: "car" | "walk";
+  minutes: number;
+  km: number;
+}
+
 export interface TourSpot {
   title: string;
-  distanceKm: number;
+  distanceKm: number; // 직선거리
+  // 경로 조회 실패·12/8 이전에 저장한 진단은 없음 → 직선거리로 보인다
+  route?: TourRoute | null;
+}
+
+// 관광지 한 곳의 이동 표시 ("차량 13분 · 8.3km", "도보 약 15분 · 1.0km", 경로가 없으면 "직선 1.2km")
+export function tourDistanceLabel(s: TourSpot): string {
+  const r = s.route;
+  if (!r) return `직선 ${s.distanceKm.toFixed(1)}km`;
+  return r.mode === "walk"
+    ? `도보 약 ${r.minutes}분 · ${r.km.toFixed(1)}km`
+    : `차량 ${r.minutes}분 · ${r.km.toFixed(1)}km`;
 }
 
 export interface PropertyLookup {
