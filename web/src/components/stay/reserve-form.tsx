@@ -81,15 +81,61 @@ export function ReserveForm({ branchId }: { branchId: string }) {
   const total = estimateTotal(nights, price) + extraFee;
 
   if (branch === undefined) return <p className="text-base">불러오는 중…</p>;
-  if (!branch || branch.sample || !booking.enabled)
+  if (!branch || branch.sample || !booking.enabled) {
+    // 온기로 화면 예약을 꺼 둔 숙소. 에어비앤비 등 외부 예약 링크가 있으면 거기서 예약을 받고 있으므로
+    // '예약을 받지 않는다'로 보이지 않게, 외부 예약 버튼을 바로 보여준다 (12/13 PM 요청)
+    const links = branch
+      ? [
+          {
+            channel: "airbnb" as const,
+            url: branch.airbnbUrl,
+            label: "에어비앤비에서 예약하기",
+          },
+          {
+            channel: "naver" as const,
+            url: branch.naverUrl,
+            label: "네이버 예약에서 예약하기",
+          },
+        ].filter((l) => l.url)
+      : [];
+    if (links.length > 0)
+      return (
+        <Notice
+          tone="info"
+          title="이 숙소는 외부 예약 사이트에서 예약을 받고 있습니다"
+        >
+          <span>
+            아래 버튼을 누르면 예약 사이트가 새 창으로 열립니다. 날짜와 요금도
+            그곳에서 확인할 수 있어요.
+          </span>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {links.map((l, i) => (
+              <ButtonLink
+                key={l.channel}
+                href={l.url!}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant={i === 0 ? "primary" : "secondary"}
+                onClick={() => trackReserveClick(branchId, l.channel)}
+              >
+                {l.label}
+              </ButtonLink>
+            ))}
+            <ButtonLink href={`/stay/${branchId}`} variant="ghost">
+              숙소 화면으로
+            </ButtonLink>
+          </div>
+        </Notice>
+      );
     return (
-      <Notice tone="neutral" title="지금은 예약 신청을 받지 않습니다">
-        <span>숙소 화면의 외부 예약 링크를 이용해 주세요.</span>
+      <Notice tone="neutral" title="예약 링크를 준비 중입니다">
+        <span>숙소 화면에서 소개와 사진을 먼저 둘러보세요.</span>
         <div>
           <ButtonLink href={`/stay/${branchId}`}>숙소 화면으로</ButtonLink>
         </div>
       </Notice>
     );
+  }
 
   const lastCheckIn = addDays(today, HORIZON_DAYS);
   // 체크아웃 후보: 체크인 다음 날부터 최대 박 수까지, 사이에 막힌 밤이 없을 때
