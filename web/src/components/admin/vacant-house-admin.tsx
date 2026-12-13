@@ -466,7 +466,15 @@ export function VacantHouseAdmin() {
                             size="sm"
                             onClick={() => {
                               open({ kind: "edit", house: h });
-                              window.scrollTo({ top: 0, behavior: "smooth" });
+                              // 동작 줄이기를 켠 기기에서는 바로 이동한다
+                              window.scrollTo({
+                                top: 0,
+                                behavior: window.matchMedia(
+                                  "(prefers-reduced-motion: reduce)",
+                                ).matches
+                                  ? "auto"
+                                  : "smooth",
+                              });
                             }}
                             disabled={busy}
                           >

@@ -36,6 +36,7 @@ export function StayDetail({ id }: { id: string }) {
   if (branch === undefined)
     return (
       <main
+        id="main-content"
         className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8"
         aria-busy="true"
       >
@@ -46,7 +47,10 @@ export function StayDetail({ id }: { id: string }) {
     );
   if (branch === null)
     return (
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-start gap-4 px-4 py-16">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-start gap-4 px-4 py-16"
+      >
         <h1 className="text-2xl font-semibold">숙소를 찾을 수 없습니다</h1>
         <ButtonLink href="/">홈으로</ButtonLink>
       </main>
@@ -56,7 +60,10 @@ export function StayDetail({ id }: { id: string }) {
   const photos = c.photos.filter((p) => p.url);
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:py-8">
+    <main
+      id="main-content"
+      className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:py-8"
+    >
       {branch.sample && (
         <Notice tone="info">
           화면 확인용 샘플 숙소입니다. 실제 숙소가 아닙니다.

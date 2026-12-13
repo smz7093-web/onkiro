@@ -54,6 +54,21 @@ body {
   font-family: var(--font-sans);
 }
 
+/* 움직임 줄이기 (12/13). 기기에서 '동작 줄이기'를 켠 사용자에게는 애니메이션·전환·부드러운 스크롤을 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* A4 인쇄 (PDF 리포트, task.md 8.1). 화면 전용 요소는 print:hidden으로 숨긴다 */
 @media print {
   @page {

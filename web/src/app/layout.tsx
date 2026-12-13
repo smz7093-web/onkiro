@@ -29,7 +29,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ko"
       className={`${plex.variable} ${hahmlet.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* 본문으로 건너뛰기 (12/13). 키보드로 Tab을 처음 누르면 나타나고, 머리말 메뉴를 건너뛰어
+            각 화면의 <main id="main-content">로 바로 간다 */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-3 focus:text-base focus:font-semibold focus:text-accent-ink"
+        >
+          본문으로 건너뛰기
+        </a>
+        {children}
+      </body>
     </html>
   );
 }

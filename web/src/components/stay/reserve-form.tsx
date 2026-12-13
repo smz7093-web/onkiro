@@ -20,7 +20,15 @@ import {
 } from "@/lib/reservations/rules";
 import { getCalendar, requestReservation } from "@/lib/reservations/store";
 import { input } from "@/components/diagnose/styles";
-import { Button, ButtonLink, Card, Notice } from "../ui";
+import { firstInvalid, phoneError, requiredError } from "@/lib/form-errors";
+import {
+  Button,
+  ButtonLink,
+  Card,
+  FieldError,
+  fieldErrorProps,
+  Notice,
+} from "../ui";
 import { BookingCalendar, type DayState } from "./booking-calendar";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -40,6 +48,9 @@ export function ReserveForm({ branchId }: { branchId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
+  // 칸을 한 번 떠났거나(touched) 신청을 눌렀으면(tried) 그 칸의 오류를 보여준다
+  const [touched, setTouched] = useState({ name: false, phone: false });
+  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,10 +127,27 @@ export function ReserveForm({ branchId }: { branchId: string }) {
   };
 
   const guestName = (name ?? memberName ?? "").trim();
-  const phoneOk = /^[0-9-+ ]{8,20}$/.test(phone.trim());
-  const ready = nights.length > 0 && guestName && phoneOk && user;
+  const errors = {
+    dates:
+      nights.length > 0
+        ? null
+        : "달력에서 체크인과 체크아웃 날짜를 골라 주세요",
+    name: requiredError(guestName, "예약자 이름을 입력해 주세요"),
+    phone: phoneError(phone),
+  };
+  const shown = (k: keyof typeof errors) =>
+    tried || (k !== "dates" && touched[k]) ? errors[k] : null;
+  const leave = (k: "name" | "phone") => () =>
+    setTouched((t) => ({ ...t, [k]: true }));
 
   async function submit() {
+    if (!user) return;
+    setTried(true);
+    const bad = firstInvalid(["dates", "name", "phone"] as const, errors);
+    if (bad) {
+      document.getElementById(`reserve-${bad}`)?.focus();
+      return;
+    }
     if (!checkIn || !checkOut) return;
     setBusy(true);
     setError(null);
@@ -175,9 +203,15 @@ export function ReserveForm({ branchId }: { branchId: string }) {
       </div>
 
       <Card>
-        <p className="text-lg font-semibold">
+        <p
+          id="reserve-dates"
+          tabIndex={-1}
+          className="text-lg font-semibold focus:outline-none"
+          aria-describedby={shown("dates") ? "reserve-dates-error" : undefined}
+        >
           {choosingOut ? "체크아웃 날짜를 고르세요" : "체크인 날짜를 고르세요"}
         </p>
+        <FieldError id="reserve-dates-error" message={shown("dates")} />
         <BookingCalendar
           start={addDays(today, 1)}
           stateOf={stateOf}
@@ -234,25 +268,39 @@ export function ReserveForm({ branchId }: { branchId: string }) {
             )}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm text-ink-2">
-          예약자 이름
-          <input
-            className={input}
-            value={name ?? memberName ?? ""}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-ink-2">
-          연락처
-          <input
-            className={input}
-            type="tel"
-            inputMode="tel"
-            placeholder="010-0000-0000"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm text-ink-2">
+            예약자 이름
+            <input
+              id="reserve-name"
+              className={input}
+              autoComplete="name"
+              value={name ?? memberName ?? ""}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={leave("name")}
+              {...fieldErrorProps("reserve-name-error", shown("name"))}
+            />
+          </label>
+          <FieldError id="reserve-name-error" message={shown("name")} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm text-ink-2">
+            연락처
+            <input
+              id="reserve-phone"
+              className={input}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="010-0000-0000"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              onBlur={leave("phone")}
+              {...fieldErrorProps("reserve-phone-error", shown("phone"))}
+            />
+          </label>
+          <FieldError id="reserve-phone-error" message={shown("phone")} />
+        </div>
         <label className="flex flex-col gap-1 text-sm text-ink-2">
           요청 사항 (선택)
           <textarea
@@ -280,7 +328,7 @@ export function ReserveForm({ branchId }: { branchId: string }) {
         <Link href={`/stay/${branchId}`} className="text-base underline">
           숙소 화면으로
         </Link>
-        <Button variant="primary" disabled={busy || !ready} onClick={submit}>
+        <Button variant="primary" disabled={busy || !user} onClick={submit}>
           {busy ? "신청 중…" : "예약 신청하기"}
         </Button>
       </div>

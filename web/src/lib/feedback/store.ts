@@ -64,12 +64,18 @@ export function safeFromPage(raw: string | null): string | null {
   return raw.slice(0, FEEDBACK_LIMITS.page);
 }
 
-export function validateFeedback(f: FeedbackInput): string[] {
-  const errs: string[] = [];
-  if (!(f.rating >= 1 && f.rating <= 5)) errs.push("만족도를 골라 주세요");
-  if (!f.good.trim() && !f.improve.trim())
-    errs.push("좋았던 점이나 고칠 점 중 하나는 적어 주세요");
-  return errs;
+// 칸별 오류 (12/13: 한 줄로 모아 보이던 것을 각 칸 아래에 보이도록 나눔). 문제가 없으면 null
+export function validateFeedback(f: FeedbackInput): {
+  rating: string | null;
+  text: string | null;
+} {
+  return {
+    rating: f.rating >= 1 && f.rating <= 5 ? null : "만족도를 골라 주세요",
+    text:
+      f.good.trim() || f.improve.trim()
+        ? null
+        : "좋았던 점이나 고칠 점 중 하나는 적어 주세요",
+  };
 }
 
 export async function submitFeedback(f: FeedbackInput, user: User | null) {

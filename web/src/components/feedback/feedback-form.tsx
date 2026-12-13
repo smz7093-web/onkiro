@@ -12,10 +12,11 @@ import {
   validateFeedback,
   type TesterType,
 } from "@/lib/feedback/store";
-import { Button, Card, Notice } from "../ui";
+import { firstInvalid } from "@/lib/form-errors";
+import { Button, Card, FieldError, fieldErrorProps } from "../ui";
 
 const area =
-  "min-h-28 w-full rounded-md border border-line-2 bg-surface px-3 py-2 text-base text-ink";
+  "min-h-28 w-full rounded-md border border-line-2 bg-surface px-3 py-2 text-base text-ink aria-[invalid=true]:border-crit";
 const choice = (on: boolean) =>
   `flex min-h-12 cursor-pointer items-center gap-2 rounded-md border px-3 text-base ${
     on ? "border-accent bg-accent-soft" : "border-line-2 bg-surface"
@@ -31,23 +32,34 @@ export function FeedbackForm({ from }: { from: string | null }) {
   const [trust, setTrust] = useState<number | null>(null);
   const [good, setGood] = useState("");
   const [improve, setImprove] = useState("");
-  const [errors, setErrors] = useState<string[]>([]);
+  // 보내기를 한 번 누른 뒤부터 칸별 오류를 보여주고, 고치는 즉시 사라진다
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const input = {
+    testerType,
+    rating,
+    trust,
+    good,
+    improve,
+    page: safeFromPage(from),
+  };
+  const errors = validateFeedback(input);
+  const shown = (k: keyof typeof errors) => (tried ? errors[k] : null);
+
   async function send() {
-    const input = {
-      testerType,
-      rating,
-      trust,
-      good,
-      improve,
-      page: safeFromPage(from),
-    };
-    const errs = validateFeedback(input);
-    setErrors(errs);
-    if (errs.length) return;
+    setTried(true);
+    const bad = firstInvalid(["rating", "text"] as const, errors);
+    if (bad) {
+      document
+        .getElementById(
+          bad === "rating" ? "feedback-rating-1" : "feedback-good",
+        )
+        ?.focus();
+      return;
+    }
     setBusy(true);
     setFailed(false);
     try {
@@ -110,7 +122,12 @@ export function FeedbackForm({ from }: { from: string | null }) {
           </div>
         </fieldset>
 
-        <fieldset className="flex flex-col gap-2">
+        <fieldset
+          className="flex flex-col gap-2"
+          aria-describedby={
+            shown("rating") ? "feedback-rating-error" : undefined
+          }
+        >
           <legend className="mb-1 text-base font-semibold">
             전체적으로 얼마나 만족하셨나요?
           </legend>
@@ -118,6 +135,7 @@ export function FeedbackForm({ from }: { from: string | null }) {
             {SCALE.map((n) => (
               <label key={n} className={choice(rating === n)}>
                 <input
+                  id={`feedback-rating-${n}`}
                   type="radio"
                   name="rating"
                   className="size-5"
@@ -129,6 +147,7 @@ export function FeedbackForm({ from }: { from: string | null }) {
             ))}
           </div>
           <span className="text-sm text-ink-2">1 매우 불만 · 5 매우 만족</span>
+          <FieldError id="feedback-rating-error" message={shown("rating")} />
         </fieldset>
 
         <fieldset className="flex flex-col gap-2">
@@ -167,11 +186,13 @@ export function FeedbackForm({ from }: { from: string | null }) {
         <label className="flex flex-col gap-1 text-base font-semibold">
           좋았던 점
           <textarea
+            id="feedback-good"
             className={area}
             value={good}
             maxLength={FEEDBACK_LIMITS.text}
             placeholder="예: 사진만 올렸는데 공정별 금액이 나와서 좋았어요"
             onChange={(e) => setGood(e.target.value)}
+            {...fieldErrorProps("feedback-text-error", shown("text"))}
           />
         </label>
         <label className="flex flex-col gap-1 text-base font-semibold">
@@ -182,14 +203,11 @@ export function FeedbackForm({ from }: { from: string | null }) {
             maxLength={FEEDBACK_LIMITS.text}
             placeholder="예: 체크리스트 문항이 어려웠어요, 글씨가 작아요"
             onChange={(e) => setImprove(e.target.value)}
+            {...fieldErrorProps("feedback-text-error", shown("text"))}
           />
         </label>
+        <FieldError id="feedback-text-error" message={shown("text")} />
 
-        {errors.length > 0 && (
-          <Notice tone="crit" role="alert">
-            {errors.join(" · ")}
-          </Notice>
-        )}
         {failed && (
           <p role="alert" className="text-base text-crit">
             보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.

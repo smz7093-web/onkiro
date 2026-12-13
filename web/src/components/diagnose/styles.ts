@@ -6,7 +6,7 @@ export const btnPrimary = buttonClass({ variant: "primary" });
 export const btnSecondary = buttonClass({ variant: "secondary" });
 export const btnGhost = buttonClass({ variant: "ghost" });
 export const input =
-  "h-12 w-full rounded-md border border-line-2 bg-surface px-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-accent";
+  "h-12 w-full rounded-md border border-line-2 bg-surface px-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[invalid=true]:border-crit";
 export const card = cardClass();
 export const notice = noticeClass("warn");
 export const info = noticeClass("info");

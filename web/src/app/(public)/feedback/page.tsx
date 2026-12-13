@@ -13,7 +13,10 @@ export default async function FeedbackPage({
   return (
     <div className="flex flex-1 flex-col bg-paper text-ink">
       <SiteHeader />
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-8">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-8"
+      >
         <FeedbackForm from={typeof from === "string" ? from : null} />
       </main>
       <SiteFooter />

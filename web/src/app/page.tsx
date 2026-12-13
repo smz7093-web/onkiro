@@ -35,7 +35,10 @@ export default function Home() {
     <div className="flex flex-1 flex-col bg-paper text-ink">
       <SiteHeader />
 
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 py-10 md:py-14">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 py-10 md:py-14"
+      >
         <section className="grid items-center gap-8 md:grid-cols-[1.2fr_1fr]">
           <div className="flex flex-col gap-5">
             <p className="text-sm font-semibold tracking-wide text-accent">
