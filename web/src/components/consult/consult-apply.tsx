@@ -21,6 +21,8 @@ import {
   type Assessment,
 } from "@/lib/diagnosis/store";
 import { btnPrimary, card, info, input } from "@/components/diagnose/styles";
+import { FieldError, fieldErrorProps } from "@/components/ui";
+import { firstInvalid, phoneError, requiredError } from "@/lib/form-errors";
 
 const TYPE_HINT: Record<ConsultType, string> = {
   inspection: "전문가가 현장을 방문해 구조·설비를 확인하고 견적을 확정합니다.",
@@ -52,6 +54,9 @@ export function ConsultApply({
   const [preferredDate, setPreferredDate] = useState("");
   const [memo, setMemo] = useState("");
   const [phoneRequested, setPhoneRequested] = useState(true);
+  // 칸을 한 번 떠났거나(touched) 신청을 눌렀으면(tried) 그 칸의 오류를 보여준다
+  const [touched, setTouched] = useState({ name: false, phone: false });
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
@@ -68,10 +73,23 @@ export function ConsultApply({
   }, [assessmentId]);
 
   const applicant = name ?? memberName ?? "";
-  const phoneOk = /^[0-9-+ ]{8,20}$/.test(phone.trim());
+  const errors = {
+    name: requiredError(applicant, "신청인 이름을 입력해 주세요"),
+    phone: phoneError(phone),
+  };
+  const shown = (k: keyof typeof errors) =>
+    touched[k] || tried ? errors[k] : null;
+  const leave = (k: keyof typeof errors) => () =>
+    setTouched((t) => ({ ...t, [k]: true }));
 
   async function submit() {
     if (!user) return;
+    setTried(true);
+    const bad = firstInvalid(["name", "phone"] as const, errors);
+    if (bad) {
+      document.getElementById(`consult-${bad}`)?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -145,25 +163,39 @@ export function ConsultApply({
       )}
 
       <section className={card}>
-        <label className="flex flex-col gap-1 text-sm text-ink-2">
-          신청인 이름
-          <input
-            className={input}
-            value={applicant}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-ink-2">
-          연락처
-          <input
-            className={input}
-            type="tel"
-            inputMode="tel"
-            placeholder="010-0000-0000"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm text-ink-2">
+            신청인 이름
+            <input
+              id="consult-name"
+              className={input}
+              autoComplete="name"
+              value={applicant}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={leave("name")}
+              {...fieldErrorProps("consult-name-error", shown("name"))}
+            />
+          </label>
+          <FieldError id="consult-name-error" message={shown("name")} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm text-ink-2">
+            연락처
+            <input
+              id="consult-phone"
+              className={input}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="010-0000-0000"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              onBlur={leave("phone")}
+              {...fieldErrorProps("consult-phone-error", shown("phone"))}
+            />
+          </label>
+          <FieldError id="consult-phone-error" message={shown("phone")} />
+        </div>
         <label className="flex flex-col gap-1 text-sm text-ink-2">
           소유 관계
           <select
@@ -222,7 +254,7 @@ export function ConsultApply({
         <button
           type="button"
           className={btnPrimary}
-          disabled={busy || !applicant.trim() || !phoneOk || !user}
+          disabled={busy || !user}
           onClick={submit}
         >
           {busy ? "신청 중…" : "상담 신청하기"}

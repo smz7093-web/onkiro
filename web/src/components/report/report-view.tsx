@@ -98,7 +98,10 @@ export function ReportView({
   const risks = s.checklistResult.riskFlags;
 
   return (
-    <article className="mx-auto flex w-full max-w-[210mm] flex-col gap-6 bg-white px-6 py-8 text-ink print:max-w-none print:p-0">
+    <article
+      id="main-content"
+      className="mx-auto flex w-full max-w-[210mm] flex-col gap-6 bg-white px-6 py-8 text-ink print:max-w-none print:p-0"
+    >
       <div className="flex flex-wrap justify-end gap-2 print:hidden">
         <Link href="/me" className={buttonClass()}>
           마이페이지

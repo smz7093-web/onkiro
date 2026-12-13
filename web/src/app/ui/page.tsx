@@ -9,6 +9,8 @@ import {
   Card,
   CardHead,
   DisclaimerBox,
+  FieldError,
+  fieldErrorProps,
   Notice,
   Pill,
   StepBar,
@@ -57,7 +59,10 @@ export default function UiSamplesPage() {
   // 시연 준비(10/19): 배포본(검토 URL)에서는 숨기고 로컬 개발 서버에서만 보인다
   if (process.env.NODE_ENV === "production") notFound();
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 bg-paper px-4 py-8 text-ink">
+    <main
+      id="main-content"
+      className="mx-auto flex w-full max-w-5xl flex-col gap-8 bg-paper px-4 py-8 text-ink"
+    >
       <h1 className="text-2xl font-semibold">UI 견본</h1>
 
       <section className="flex flex-col gap-3">
@@ -182,6 +187,29 @@ export default function UiSamplesPage() {
           공사비·수익과 다를 수 있습니다. 계산 기준일 2026. 10. 15. · 단가
           v2026.10-1 · 계산식 v1.1
         </DisclaimerBox>
+      </Sample>
+
+      <Sample
+        name="FieldError"
+        use="입력칸 바로 아래 오류 문구. 입력칸에 fieldErrorProps(id, 문구)를 넣어 연결한다(12/13)."
+      >
+        <div className="flex max-w-sm flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm text-ink-2">
+            연락처
+            <input
+              className="h-12 w-full rounded-md border border-line-2 bg-surface px-3 text-base text-ink aria-[invalid=true]:border-crit"
+              defaultValue="010"
+              {...fieldErrorProps(
+                "ui-phone-error",
+                "연락처는 숫자와 - 로 8~20자 입력해 주세요",
+              )}
+            />
+          </label>
+          <FieldError
+            id="ui-phone-error"
+            message="연락처는 숫자와 - 로 8~20자 입력해 주세요"
+          />
+        </div>
       </Sample>
     </main>
   );
