@@ -694,10 +694,10 @@ function AirbnbSettings({
             }}
           >
             <p className="text-base text-ink-2">
-              에어비앤비 달력 → 숙소 선택 → 예약 가능 여부 → 달력 연결 → 다른
-              웹사이트에 연결에서 &lsquo;에어비앤비 달력 링크&rsquo;를 복사해
-              넣어 주세요. 이 주소를 아는 사람은 예약 날짜를 볼 수 있으니 다른
-              곳에 올리지 마세요.
+              에어비앤비(PC 웹) 달력 → 숙소 선택 → 예약 가능일 → 달력 연결하기 →
+              다른 웹사이트에 연결하기에서 에어비앤비 달력 링크를 복사해 넣어
+              주세요. 이 주소를 아는 사람은 예약 날짜를 볼 수 있으니 다른 곳에
+              올리지 마세요.
             </p>
             <label className="flex flex-col gap-1 text-sm text-ink-2">
               에어비앤비 달력 주소
@@ -729,9 +729,9 @@ function AirbnbSettings({
         </h3>
         <p className="text-base text-ink-2">
           기록한 네이버 예약 날짜가 에어비앤비에서 막힙니다. 아래 주소를
-          에어비앤비의 같은 화면 &lsquo;다른 웹사이트 링크&rsquo;에 넣고 이름은
-          &lsquo;온기로&rsquo;로 적어 주세요. 에어비앤비는 약 3시간마다
-          읽습니다.
+          에어비앤비의 같은 화면 달력 주소 입력란에 넣고 이름은
+          &lsquo;온기로&rsquo;로 적은 뒤 &lsquo;달력 추가&rsquo;를 눌러 주세요.
+          에어비앤비는 약 3시간마다 읽습니다.
         </p>
         {token ? (
           <div className="flex flex-wrap gap-2">
