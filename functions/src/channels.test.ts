@@ -87,6 +87,9 @@ describe("parseAirbnbUrl", () => {
   it("에어비앤비 달력 주소만 받는다", () => {
     const ok = "https://www.airbnb.co.kr/calendar/ical/123.ics?t=abc";
     expect(parseAirbnbUrl(` ${ok} `)).toBe(ok);
+    // 열쇠가 경로에 들어 있는 형식
+    const byToken = "https://www.airbnb.co.kr/calendar/ical/t/0123abcdef.ics";
+    expect(parseAirbnbUrl(byToken)).toBe(byToken);
   });
   it.each([
     "http://www.airbnb.co.kr/calendar/ical/1.ics",
@@ -95,6 +98,8 @@ describe("parseAirbnbUrl", () => {
     "https://user@www.airbnb.com/calendar/ical/1.ics",
     "https://www.airbnb.com:8080/calendar/ical/1.ics",
     "https://www.airbnb.com/rooms/1",
+    "https://www.airbnb.com/calendar/ical/../../rooms/1.ics",
+    "https://www.airbnb.com/calendar/ical/t/",
     "http://127.0.0.1/calendar/ical/1.ics",
     "http://169.254.169.254/",
     "",

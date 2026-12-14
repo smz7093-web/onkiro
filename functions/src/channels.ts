@@ -29,7 +29,8 @@ const MAX_EVENTS = 2000;
 // 달력에 펼쳐 두는 앞날의 범위. 에어비앤비는 예약을 안 받는 먼 날짜를 긴 막힘으로 보내기도 한다
 export const CALENDAR_DAYS = 400;
 
-// 에어비앤비 달력 주소만 받는다 (다른 서버로 요청을 보내지 못하게)
+// 에어비앤비 달력 주소만 받는다 (다른 서버로 요청을 보내지 못하게).
+// 형식이 둘이다: /calendar/ical/숫자.ics?열쇠 와 /calendar/ical/t/열쇠.ics (12/15 실제 주소로 확인)
 export function parseAirbnbUrl(raw: unknown, allowLocal = false): string {
   const bad = new ChannelError(
     "에어비앤비 달력 주소가 아닙니다. https://www.airbnb.co.kr/calendar/ical/ 로 시작하고 .ics가 들어 있는 주소를 넣어 주세요",
@@ -47,7 +48,7 @@ export function parseAirbnbUrl(raw: unknown, allowLocal = false): string {
     u.port !== "" ||
     u.username !== "" ||
     !/^(www\.)?airbnb\.(com|co\.kr)$/.test(u.hostname) ||
-    !/^\/calendar\/ical\/[^/]+\.ics$/.test(u.pathname)
+    !/^\/calendar\/ical\/([\w-]+\/)*[\w-]+\.ics$/.test(u.pathname)
   )
     throw bad;
   return u.href;
