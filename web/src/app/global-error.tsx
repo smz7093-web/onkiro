@@ -9,7 +9,7 @@ import "./globals.css";
 export default function GlobalError({ error }: ErrorProps) {
   return (
     <html lang="ko" className="h-full antialiased">
-      <body className="flex min-h-full flex-col bg-paper text-ink">
+      <body className="flex min-h-full flex-col text-ink">
         <title>오류 · 온기로</title>
         <main
           id="main-content"
