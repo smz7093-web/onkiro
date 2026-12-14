@@ -496,8 +496,22 @@ service cloud.firestore {
       }
     }
 
+    // 예약 채널 연동 (task.md 9.9): 달력 주소에 열쇠가 들어 있어 예약 관리 권한만 읽는다. 쓰기는 서버 함수만
+    match /channelFeeds/{branchId} {
+      allow read: if hasPerm('canEditContent');
+      allow write: if false;
+    }
+    match /channelBookings/{id} {
+      allow read: if hasPerm('canEditContent');
+      allow write: if false;
+    }
+    match /channelEvents/{id} {
+      allow read: if hasPerm('canEditContent');
+      allow write: if false;
+    }
+
     // 예약 달력: 누구나 읽는다(막힌 날짜만, 개인정보 없음). blocked는 운영팀이 관리 화면에서 고치고,
-    // booked(확정 예약의 밤)는 서버 함수만 쓴다
+    // booked(확정 예약의 밤)·external(에어비앤비·네이버 예약의 밤)은 서버 함수만 쓴다
     match /bookingCalendars/{branchId} {
       allow read: if true;
       allow create: if hasPerm('canEditContent')

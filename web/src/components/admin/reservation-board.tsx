@@ -94,7 +94,7 @@ export function ReservationBoard() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">예약 신청</h1>
+        <h2 className="text-xl font-semibold">온기로 예약 신청</h2>
         <p className="text-base text-ink-2">
           확인 중인 신청은 날짜를 확인한 뒤 확정하거나 &lsquo;예약 불가&rsquo;로
           답합니다. 확정하면 그 날짜가 숙소 달력에서 막히고, 게스트 마이페이지에
@@ -248,7 +248,7 @@ function ReservationCard({
                 onClick={() =>
                   change(
                     { status: "confirmed" },
-                    `${when} 예약을 확정할까요? 이 날짜는 숙소 달력에서 막힙니다. 에어비앤비·네이버 달력도 직접 막아 주세요.`,
+                    `${when} 예약을 확정할까요? 이 날짜는 숙소 달력에서 막힙니다. 네이버 달력은 직접 막아 주세요.`,
                   )
                 }
               >
@@ -365,9 +365,10 @@ function BlockedDatesEditor() {
     <section className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold">예약 막을 날짜</h2>
       <p className="text-base text-ink-2">
-        에어비앤비·네이버로 예약된 날이나 쉬는 날을 눌러 막습니다(다시 누르면
-        풀림). 빨간 줄은 온기로에서 확정된 예약이라 여기서 풀 수 없습니다.
-        날짜는 그 날 밤 기준입니다.
+        쉬는 날·수리하는 날을 눌러 막습니다(다시 누르면 풀림). 에어비앤비·네이버
+        예약은 위 통합 예약 달력이 따로 관리하므로 여기서 막지 않아도 됩니다.
+        빨간 줄은 온기로에서 확정된 예약이라 여기서 풀 수 없습니다. 날짜는 그 날
+        밤 기준입니다.
       </p>
       {branches && branches.length > 1 && (
         <select

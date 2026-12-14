@@ -7,6 +7,7 @@ import { listBranches } from "@/lib/branches/store";
 import { countExpiredPhotos } from "@/lib/admin/photo-requests";
 import { countReceived } from "@/lib/consult/store";
 import { countPendingReviews, listReviewQueue } from "@/lib/review/store";
+import { loadChannelAlerts } from "@/lib/reservations/channel-store";
 import { countRequested } from "@/lib/reservations/store";
 import { can } from "@/lib/permissions";
 import type { AssumptionSet, PriceTable } from "@/lib/engine/types";
@@ -46,6 +47,9 @@ export function AdminTodo() {
             .then(countPendingReviews)
             .catch(() => null)
         : Promise.resolve(null),
+      seesReservations
+        ? loadChannelAlerts().catch(() => null)
+        : Promise.resolve(null),
     ])
       .then(
         ([
@@ -58,6 +62,7 @@ export function AdminTodo() {
           requested,
           expiredPhotos,
           pendingReviews,
+          channelAlerts,
         ]) => {
           if (cancelled) return;
           const active = prices.find((v) => v.status === "active");
@@ -91,6 +96,7 @@ export function AdminTodo() {
               requestedReservations: requested,
               expiredPhotos,
               pendingReviews,
+              channelAlerts,
               today: isAdmin ? new Date() : null,
             }),
           );

@@ -7,6 +7,7 @@ import { useAuthUser } from "@/lib/auth/use-auth-user";
 import { usePermissions } from "@/lib/auth/use-permissions";
 import { countExpiredPhotos } from "@/lib/admin/photo-requests";
 import { countReceived } from "@/lib/consult/store";
+import { loadChannelAlerts } from "@/lib/reservations/channel-store";
 import { countRequested } from "@/lib/reservations/store";
 import { can, type Permissions } from "@/lib/permissions";
 import { DTag } from "./d-tag";
@@ -146,6 +147,7 @@ export function AdminNav() {
   const pathname = usePathname();
   const [received, setReceived] = useState(0);
   const [requested, setRequested] = useState(0);
+  const [channelAlerts, setChannelAlerts] = useState(0);
   const [expiredPhotos, setExpiredPhotos] = useState(0);
   const isAdmin = permissions?.role === "admin";
   const watchesReservations =
@@ -170,6 +172,10 @@ export function AdminNav() {
     let cancelled = false;
     countRequested().then(
       (n) => !cancelled && setRequested(n),
+      () => {},
+    );
+    loadChannelAlerts().then(
+      (a) => !cancelled && setChannelAlerts(a.conflicts + a.broken),
       () => {},
     );
     return () => {
@@ -231,6 +237,14 @@ export function AdminNav() {
                     aria-label={`보관 기한 지난 사진 ${expiredPhotos}건`}
                   >
                     {expiredPhotos}
+                  </span>
+                )}
+                {m.href === "/admin/reservations" && channelAlerts > 0 && (
+                  <span
+                    className="rounded-full bg-crit px-2 text-xs font-semibold text-white"
+                    aria-label={`예약 겹침·연결 끊김 ${channelAlerts}건`}
+                  >
+                    ! {channelAlerts}
                   </span>
                 )}
                 {m.href === "/admin/reservations" && requested > 0 && (

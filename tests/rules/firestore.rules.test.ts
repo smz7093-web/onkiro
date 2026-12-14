@@ -1090,6 +1090,32 @@ describe("reservations·bookingCalendars (예약 신청, STY-06)", () => {
     await assertFails(getDoc(doc(member(), "reservations/r1/events/e1")));
   });
 
+  it("채널 연동 자료는 예약 관리 권한만 읽고 아무도 직접 쓰지 못한다", async () => {
+    for (const path of [
+      "channelFeeds/onkiro-1",
+      "channelBookings/b1",
+      "channelEvents/e1",
+    ]) {
+      await env.withSecurityRulesDisabled((ctx) =>
+        setDoc(doc(ctx.firestore(), path), { branchId: "onkiro-1" }),
+      );
+      await assertSucceeds(getDoc(doc(haesoon(), path)));
+      await assertSucceeds(getDoc(doc(admin(), path)));
+      await assertFails(getDoc(doc(staff(), path)));
+      await assertFails(getDoc(doc(member(), path)));
+      await assertFails(getDoc(doc(anonymous(), path)));
+      await assertFails(updateDoc(doc(admin(), path), { branchId: "x" }));
+      await assertFails(deleteDoc(doc(admin(), path)));
+    }
+    // 채널 예약의 밤(external)도 화면에서 고치지 못한다
+    await assertFails(
+      updateDoc(doc(admin(), "bookingCalendars/onkiro-1"), {
+        ...calendar("pm"),
+        external: [],
+      }),
+    );
+  });
+
   it("예약은 화면에서 직접 만들거나 고치지 못한다(서버 함수만)", async () => {
     await assertFails(
       setDoc(doc(member(), "reservations/r2"), {

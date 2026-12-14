@@ -15,6 +15,7 @@ import {
   type CallableRequest,
   HttpsError,
   onCall as baseOnCall,
+  onRequest,
 } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { logger } from "firebase-functions";
@@ -54,6 +55,18 @@ import {
   todayKst,
   type ReservationStatus,
 } from "./reservation.js";
+import { ChannelError, isBranchId, parseNaverInput } from "./channels.js";
+import {
+  addNaverBooking,
+  cancelNaverBooking,
+  connectAirbnb,
+  disconnectAirbnb,
+  ensureExport,
+  exportCalendar,
+  readAirbnbUrl,
+  syncAll,
+  syncBranch,
+} from "./channel-sync.js";
 import { AI_MODELS, claudeCaller, hasKey, type AiKind } from "./ai/claude.js";
 import {
   explainGrades as explainGradesService,
@@ -1402,14 +1415,14 @@ export const applyPhotoModelWithdrawal = onDocumentCreated(
 
 // ── 숙소 예약 신청 (STY-06, task.md 9.8) ─────────────────────────────────────
 // 막힌 날짜는 bookingCalendars/{지점 id}에 둔다: blocked = 운영팀이 막은 날(관리 화면, 규칙으로 쓰기),
-// booked = 확정된 예약의 밤(이 함수들만 쓴다). 둘 다 누구나 읽어 예약 화면 달력에 표시한다.
+// booked = 확정된 예약의 밤(이 함수들만 쓴다), external = 에어비앤비·네이버에서 온 밤(channel-sync.ts). 모두 누구나 읽어 예약 화면 달력에 표시한다.
 
 function unavailableOf(cal: FirebaseFirestore.DocumentSnapshot): string[] {
   const list = (k: string) => {
     const v = cal.get(k);
     return Array.isArray(v) ? (v as string[]) : [];
   };
-  return [...list("blocked"), ...list("booked")];
+  return [...list("blocked"), ...list("booked"), ...list("external")];
 }
 
 export const requestReservation = onCall(async (request) => {
@@ -1553,7 +1566,7 @@ export const updateReservation = onCall(async (request) => {
         if (conflict)
           throw new HttpsError(
             "failed-precondition",
-            `${conflict}은 이미 막혀 있습니다(다른 확정 예약 또는 운영팀이 막은 날). 날짜를 확인해 주세요`,
+            `${conflict}은 이미 막혀 있습니다(다른 확정 예약, 에어비앤비·네이버 예약, 또는 운영팀이 막은 날). 날짜를 확인해 주세요`,
           );
         tx.set(
           calRef,
@@ -1585,4 +1598,75 @@ export const updateReservation = onCall(async (request) => {
       });
   });
   return { ok: true };
+});
+
+// ── 예약 채널 연동 (task.md 9.9) ─────────────────────────────────────────────
+// 관리 화면 '예약'에서 쓴다. action: connect(에어비앤비 달력 주소 연결) · disconnect · sync(지금 확인) ·
+// export(내보내기 주소 만들기) · addNaver(네이버 예약 직접 입력) · cancelNaver
+export const manageChannels = onCall(
+  { timeoutSeconds: 90 },
+  async (request) => {
+    if (!request.auth)
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다");
+    if (!canManageReservations(request.auth.token as Record<string, unknown>))
+      throw new HttpsError("permission-denied", "예약 관리 권한이 없습니다");
+    const uid = request.auth.uid;
+    const data = (request.data ?? {}) as Record<string, unknown>;
+    try {
+      if (data.action === "addNaver")
+        return {
+          id: await addNaverBooking(parseNaverInput(data, todayKst()), uid),
+        };
+      if (data.action === "cancelNaver") {
+        if (typeof data.id !== "string" || !/^[A-Za-z0-9]{1,40}$/.test(data.id))
+          throw new ChannelError("예약 id가 올바르지 않습니다");
+        await cancelNaverBooking(data.id, uid);
+        return { ok: true };
+      }
+      const { branchId } = data;
+      if (
+        !isBranchId(branchId) ||
+        !(await getFirestore().collection("branches").doc(branchId).get())
+          .exists
+      )
+        throw new ChannelError("숙소가 올바르지 않습니다");
+      switch (data.action) {
+        case "connect":
+          return await connectAirbnb(branchId, readAirbnbUrl(data.url), uid);
+        case "disconnect":
+          await disconnectAirbnb(branchId, uid);
+          return { ok: true };
+        case "sync":
+          return await syncBranch(branchId);
+        case "export":
+          await ensureExport(branchId, uid);
+          return { ok: true };
+        default:
+          throw new ChannelError("알 수 없는 요청입니다");
+      }
+    } catch (e) {
+      if (e instanceof ChannelError)
+        throw new HttpsError("failed-precondition", e.message);
+      throw e;
+    }
+  },
+);
+
+// 10분마다 에어비앤비 달력을 확인한다
+export const syncChannels = onSchedule(
+  { schedule: "every 10 minutes", timeZone: "Asia/Seoul", timeoutSeconds: 300 },
+  () => syncAll(),
+);
+
+// 에어비앤비가 읽어 가는 온기로 달력: /channelCalendar/{지점}/{열쇠}.ics (날짜만, 손님 정보 없음)
+export const channelCalendar = onRequest(async (req, res) => {
+  const m = /^\/([a-z0-9-]{2,40})\/([a-f0-9]{48})\.ics$/.exec(req.path);
+  const body =
+    m && req.method === "GET" ? await exportCalendar(m[1], m[2]) : null;
+  if (body === null) {
+    res.status(404).send("Not found");
+    return;
+  }
+  res.set("Cache-Control", "private, no-store");
+  res.type("text/calendar; charset=utf-8").send(body);
 });

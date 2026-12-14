@@ -100,6 +100,8 @@ export interface TodoState {
   receivedConsults: number | null;
   // 확인 중인 예약 신청 (STY-06). 볼 권한이 없으면 null
   requestedReservations?: number | null;
+  // 예약 채널 연동에서 확인할 일: 겹친 예약 수·끊긴 연결 수 (task.md 9.9). 볼 권한이 없으면 null
+  channelAlerts?: { conflicts: number; broken: number } | null;
   // 보관 기한이 지나 관리자 삭제를 기다리는 진단 사진 (task.md 11.2, 관리자만). 볼 권한이 없으면 null
   expiredPhotos?: number | null;
   // 검수 대기 진단 (ADM-03, 진단 보정 권한자만). 볼 권한이 없으면 null
@@ -168,6 +170,21 @@ export function buildTodo(s: TodoState): TodoItem[] {
       href: "/admin/reservations",
       d: [],
     });
+  if (s.channelAlerts) {
+    const { conflicts, broken } = s.channelAlerts;
+    items.push({
+      id: "channels",
+      done: conflicts + broken === 0,
+      text:
+        conflicts > 0
+          ? `날짜가 겹친 예약 ${conflicts}건 — 손님에게 연락하고 한쪽을 취소해 주세요`
+          : broken > 0
+            ? `에어비앤비 달력 연결 끊김 ${broken}곳 — 새 예약이 반영되지 않습니다`
+            : "채널 예약 겹침·연결 끊김 없음",
+      href: "/admin/reservations",
+      d: [],
+    });
+  }
   if (s.today && s.today >= BILLING_NOTICE_FROM)
     items.push({
       id: "billing",

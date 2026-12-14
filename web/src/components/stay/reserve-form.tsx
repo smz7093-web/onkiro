@@ -58,7 +58,9 @@ export function ReserveForm({ branchId }: { branchId: string }) {
       .then(([b, cal]) => {
         if (cancelled) return;
         setBranch(b);
-        setUnavailable(new Set([...cal.blocked, ...cal.booked]));
+        setUnavailable(
+          new Set([...cal.blocked, ...cal.booked, ...cal.external]),
+        );
       })
       .catch(() => !cancelled && setBranch(null));
     return () => {

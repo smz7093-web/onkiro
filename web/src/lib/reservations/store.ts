@@ -123,6 +123,8 @@ export interface BookingCalendar {
   blocked: string[];
   // 확정된 예약의 밤 (서버 함수가 쓴다)
   booked: string[];
+  // 에어비앤비·네이버에서 온 예약·막힘의 밤 (서버 함수가 쓴다, task.md 9.9)
+  external: string[];
 }
 
 export async function getCalendar(branchId: string): Promise<BookingCalendar> {
@@ -132,7 +134,11 @@ export async function getCalendar(branchId: string): Promise<BookingCalendar> {
     Array.isArray(v)
       ? (v.filter((x) => typeof x === "string") as string[])
       : [];
-  return { blocked: list(d.blocked), booked: list(d.booked) };
+  return {
+    blocked: list(d.blocked),
+    booked: list(d.booked),
+    external: list(d.external),
+  };
 }
 
 export async function saveBlockedDates(
