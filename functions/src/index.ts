@@ -28,6 +28,13 @@ import { effectiveToken, hasStaffMfa, isStaffRole } from "./mfa.js";
 import { isExpired, photoRetention, type PhotoRetention } from "./retention.js";
 import { canReview, parseReview, ReviewInputError } from "./review.js";
 import {
+  canReadReport,
+  parseReportInput,
+  printData,
+  renderReportPdf,
+  ReportInputError,
+} from "./report.js";
+import {
   canHandle,
   canManageAll,
   parseProxyInput,
@@ -1228,6 +1235,62 @@ export const reviewDiagnosis = onCall(async (request) => {
   logger.info("진단 검수", { aid: input.assessmentId, ...result });
   return result;
 });
+
+// 서버 PDF 리포트 (SIM-16, task.md 11.8). 저장된 스냅샷을 인쇄 전용 화면에 그려 PDF(base64)로 돌려준다.
+// 크롬이 메모리를 많이 써서 한 번에 하나씩, 최대 3대까지만 띄운다
+export const createReportPdf = onCall(
+  { memory: "2GiB", timeoutSeconds: 120, concurrency: 1, maxInstances: 3 },
+  async (request) => {
+    if (!request.auth)
+      throw new HttpsError("unauthenticated", "로그인이 필요합니다");
+    let input;
+    try {
+      input = parseReportInput(request.data);
+    } catch (e) {
+      if (e instanceof ReportInputError)
+        throw new HttpsError("invalid-argument", e.message);
+      throw e;
+    }
+    const aRef = getFirestore()
+      .collection("assessments")
+      .doc(input.assessmentId);
+    const [a, s] = await Promise.all([
+      aRef.get(),
+      aRef.collection("snapshots").doc(input.snapshotId).get(),
+    ]);
+    if (
+      !a.exists ||
+      !canReadReport(request.auth.token, request.auth.uid, {
+        uid: a.get("uid"),
+        assigneeUid: (a.get("assigneeUid") as string | undefined) ?? null,
+      })
+    )
+      throw new HttpsError("permission-denied", "리포트를 볼 권한이 없습니다");
+    if (!s.exists)
+      throw new HttpsError("not-found", "리포트를 찾을 수 없습니다");
+    const started = Date.now();
+    try {
+      const pdf = await renderReportPdf(
+        printData(
+          a.id,
+          a.get("address"),
+          s.id,
+          s.data()!,
+          tsDate(s.get("createdAt"))?.getTime() ?? null,
+        ),
+      );
+      logger.info("리포트 PDF", {
+        aid: a.id,
+        bytes: pdf.length,
+        ms: Date.now() - started,
+      });
+      return { pdf: pdf.toString("base64") };
+    } catch (e) {
+      logger.error("리포트 PDF 생성 실패", { aid: a.id, error: String(e) });
+      throw new HttpsError("internal", "PDF를 만들지 못했습니다");
+    }
+  },
+);
 
 // 관리 화면 '사진 삭제 요청' (task.md 11.2, 처리방침: 삭제 요청 10일 내 처리).
 // action=inspect: 진단 코드(DX-XXXXXXXX)나 id로 찾아 사진 수·보관 기한을 보여 준다.

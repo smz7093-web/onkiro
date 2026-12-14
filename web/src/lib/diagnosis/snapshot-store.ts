@@ -135,13 +135,27 @@ export async function getSnapshot(
   );
   if (!snap.exists()) return null;
   const d = snap.data();
+  return toSnapshot(
+    snap.id,
+    d,
+    d.createdAt instanceof Timestamp ? d.createdAt.toDate() : null,
+  );
+}
+
+// 저장 형식 → 화면 형식 (서버 PDF 인쇄 화면도 같이 쓴다, task.md 11.8)
+export function toSnapshot(
+  id: string,
+  d: Record<string, unknown>,
+  createdAt: Date | null,
+): StoredSnapshot {
+  const review = d.review as Record<string, unknown> | null | undefined;
   const result = d.result as {
     estimate: EstimateResult;
     checklist: ChecklistResult;
     scenarios: Record<ScenarioId, RevenueResult>;
   };
   return {
-    id: snap.id,
+    id,
     inputs: d.inputs as SnapshotInputs,
     options: d.options as EstimateOptions,
     estimate: result.estimate,
@@ -150,12 +164,12 @@ export async function getSnapshot(
     reason: d.reason as SnapshotReason,
     parentSnapshotId: (d.parentSnapshotId as string) ?? null,
     review:
-      d.review && typeof d.review === "object"
+      review && typeof review === "object"
         ? {
-            note: String(d.review.note ?? ""),
-            changes: Array.isArray(d.review.changes) ? d.review.changes : [],
+            note: String(review.note ?? ""),
+            changes: Array.isArray(review.changes) ? review.changes : [],
           }
         : null,
-    createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : null,
+    createdAt,
   };
 }

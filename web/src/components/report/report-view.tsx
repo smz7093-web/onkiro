@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { RISK_FLAG_LABELS } from "@/lib/engine/checklist";
 import {
   PROCESS_LABELS,
@@ -25,7 +25,8 @@ import {
 import { manwon } from "@/components/diagnose/estimate-step";
 import { ScenarioTable } from "@/components/diagnose/revenue-step";
 import { usePermitContent } from "@/lib/site-content/store";
-import { buttonClass } from "@/components/ui";
+import type { PermitContent } from "@/lib/diagnosis/permits";
+import { ReportActions } from "./report-actions";
 
 const GRADE_LABEL: Record<ConditionGrade, string> = {
   good: "양호",
@@ -53,7 +54,8 @@ const REVENUE_ROWS: { label: string; show: (i: RevenueInput) => string }[] = [
   { label: "기타 초기 투자금", show: (i) => won(i.otherInitialInvestment) },
 ];
 
-// PDF 리포트 (SIM-16, task.md 8.1). 저장된 스냅샷 그대로 보여주고(재계산 아님), 브라우저 인쇄로 PDF를 만든다.
+// PDF 리포트 (SIM-16, task.md 8.1·11.8). 저장된 스냅샷 그대로 보여준다(재계산 아님).
+// PDF는 서버가 만들고(report-actions), 브라우저 인쇄도 그대로 쓸 수 있다.
 export function ReportView({
   assessmentId,
   snapshotId,
@@ -91,7 +93,33 @@ export function ReportView({
   if (error) return <p className="p-4 text-base">{error}</p>;
   if (!data) return <p className="p-4 text-base">불러오는 중…</p>;
 
-  const { a, s } = data;
+  return (
+    <ReportDocument
+      assessmentId={data.a.id}
+      address={data.a.address}
+      snapshot={data.s}
+      permitContent={permitContent}
+      actions={
+        <ReportActions assessmentId={data.a.id} snapshotId={data.s.id} />
+      }
+    />
+  );
+}
+
+// 리포트 본문. 화면(ReportView)과 서버 PDF 인쇄 화면(report-print)이 함께 쓴다
+export function ReportDocument({
+  assessmentId,
+  address,
+  snapshot: s,
+  permitContent,
+  actions,
+}: {
+  assessmentId: string;
+  address: string | null;
+  snapshot: StoredSnapshot;
+  permitContent: PermitContent;
+  actions?: ReactNode;
+}) {
   const { estimate, inputs, scenarios } = s;
   const ei = inputs.estimateInput;
   const at = s.createdAt ?? new Date();
@@ -100,31 +128,16 @@ export function ReportView({
   return (
     <article
       id="main-content"
-      className="mx-auto flex w-full max-w-[210mm] flex-col gap-6 bg-white px-6 py-8 text-ink print:max-w-none print:p-0"
+      className="mx-auto flex w-full max-w-[210mm] flex-col gap-6 bg-white px-6 py-8 text-ink print:max-w-none print:gap-4 print:p-0"
     >
-      <div className="flex flex-wrap justify-end gap-2 print:hidden">
-        <Link href="/me" className={buttonClass()}>
-          마이페이지
-        </Link>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className={buttonClass({ variant: "primary" })}
-        >
-          PDF로 저장 (인쇄)
-        </button>
-      </div>
-      <p className="text-sm text-ink-2 print:hidden">
-        인쇄 창에서 대상(프린터)을 &lsquo;PDF로 저장&rsquo;으로, 용지를 A4로
-        고르세요.
-      </p>
+      {actions}
 
       <header className="report-section flex flex-col gap-2 border-b-2 border-ink pb-4">
         <span className="text-sm text-ink-2">온기로 빈집 진단 리포트</span>
-        <h1 className="text-2xl font-semibold">{a.address ?? "주소 없음"}</h1>
+        <h1 className="text-2xl font-semibold">{address ?? "주소 없음"}</h1>
         <dl className="grid grid-cols-[7rem_1fr] gap-y-1 text-sm">
           <dt className="text-ink-2">진단 번호</dt>
-          <dd>{diagnosisCode(a.id)}</dd>
+          <dd>{diagnosisCode(assessmentId)}</dd>
           <dt className="text-ink-2">계산 기준일</dt>
           <dd>{at.toLocaleString("ko-KR")}</dd>
           <dt className="text-ink-2">적용 버전</dt>
@@ -143,7 +156,7 @@ export function ReportView({
             원래 자동 견적은{" "}
             {s.parentSnapshotId ? (
               <Link
-                href={`/report/${a.id}/${s.parentSnapshotId}`}
+                href={`/report/${assessmentId}/${s.parentSnapshotId}`}
                 className="underline print:no-underline"
               >
                 따로 보관
