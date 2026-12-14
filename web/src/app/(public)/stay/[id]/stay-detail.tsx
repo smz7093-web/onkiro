@@ -5,7 +5,7 @@ import { ButtonLink, Card, Notice, Pill } from "@/components/ui";
 import { trackReserveClick } from "@/lib/analytics";
 import { getBranch } from "@/lib/branches/store";
 import type { Branch, BranchPhoto } from "@/lib/branches/types";
-import { readBooking } from "@/lib/reservations/rules";
+import { DIRECT_BOOKING, readBooking } from "@/lib/reservations/rules";
 
 // 숙소 상세 (STY-01·02, 목업 stay-detail). 데이터는 branches/{id} 하나에 모두 들어 있다(lib/branches/types.ts).
 // 예약은 외부(에어비앤비·네이버) 링크로 보내고 클릭 수를 기록한다. 링크가 없으면 그 버튼은 숨긴다.
@@ -254,7 +254,10 @@ function Reserve({ branch }: { branch: Branch }) {
       label: "네이버 예약에서 예약",
     },
   ].filter((l) => l.url);
-  const direct = !branch.sample && readBooking(branch.content.booking).enabled;
+  const direct =
+    DIRECT_BOOKING &&
+    !branch.sample &&
+    readBooking(branch.content.booking).enabled;
 
   return (
     <Card className="md:sticky md:top-4 md:col-start-2 md:row-span-2 md:row-start-1">

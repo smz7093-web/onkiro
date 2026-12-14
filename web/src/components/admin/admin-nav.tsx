@@ -8,6 +8,7 @@ import { usePermissions } from "@/lib/auth/use-permissions";
 import { countExpiredPhotos } from "@/lib/admin/photo-requests";
 import { countReceived } from "@/lib/consult/store";
 import { loadChannelAlerts } from "@/lib/reservations/channel-store";
+import { DIRECT_BOOKING } from "@/lib/reservations/rules";
 import { countRequested } from "@/lib/reservations/store";
 import { can, type Permissions } from "@/lib/permissions";
 import { DTag } from "./d-tag";
@@ -170,10 +171,11 @@ export function AdminNav() {
   useEffect(() => {
     if (!watchesReservations) return;
     let cancelled = false;
-    countRequested().then(
-      (n) => !cancelled && setRequested(n),
-      () => {},
-    );
+    if (DIRECT_BOOKING)
+      countRequested().then(
+        (n) => !cancelled && setRequested(n),
+        () => {},
+      );
     loadChannelAlerts().then(
       (a) => !cancelled && setChannelAlerts(a.conflicts + a.broken),
       () => {},

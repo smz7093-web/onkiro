@@ -2,6 +2,11 @@
 // 서버 검증은 functions/src/reservation.ts가 한다. 날짜 계산은 그 파일과 같게 유지한다.
 // 이 파일은 React·Firebase를 import하지 않는다.
 
+// 온기로 직접 예약(STY-06)을 쓰는지. 12/14 PM 결정으로 끔 — 예약은 에어비앤비·네이버에서만 받고
+// 온기로는 모니터링만 한다(task.md 9.9). 끄면 신청 화면·버튼·숙소 설정·신청 관리·막을 날짜가 모두 숨는다.
+// 서버 requestReservation은 숙소 문서의 content.booking.enabled가 꺼져 있으면 거절한다
+export const DIRECT_BOOKING: boolean = false;
+
 export const RESERVATION_STATUSES = [
   "requested",
   "confirmed",

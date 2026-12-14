@@ -123,17 +123,23 @@ export function ChannelCalendar() {
     };
   }, [allowed]);
 
-  // 권한 안내는 아래 예약 신청 칸이 보여 준다
-  if (!allowed) return <h1 className="text-2xl font-semibold">예약</h1>;
+  if (!allowed)
+    return (
+      <Notice tone="warn">
+        예약 모니터링은 관리자 또는 콘텐츠 편집 권한(숙소 담당)이 있어야 합니다.
+      </Notice>
+    );
 
   const branchId = picked ?? data?.branches[0]?.id ?? null;
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">통합 예약 달력</h1>
+        <h1 className="text-2xl font-semibold">예약 모니터링</h1>
         <p className="text-base text-ink-2">
+          예약은 에어비앤비와 네이버에서만 받고, 여기서는 현황을 봅니다.
           에어비앤비 예약은 10분마다 자동으로 확인합니다. 네이버 예약은 아직
-          자동으로 가져오지 못해 아래에서 직접 넣습니다.
+          자동으로 가져오지 못해 아래에 기록해야 보입니다. 예약을 받거나
+          취소하고 날짜를 막는 일은 에어비앤비·네이버에서 해 주세요.
         </p>
       </div>
       {failed && (
@@ -313,8 +319,7 @@ function BranchCalendar({
         </div>
         <p className="text-sm text-ink-2">
           칸은 그 날 밤 기준입니다. &lsquo;겹침&rsquo;은 예약이 둘 이상,
-          &lsquo;휴무&rsquo;는 온기로에서 막은 날, &lsquo;막힘&rsquo;은 예약
-          없이 에어비앤비에서 막힌 날입니다.
+          &lsquo;막힘&rsquo;은 예약 없이 에어비앤비에서 막힌 날입니다.
         </p>
       </Card>
 
@@ -524,7 +529,7 @@ function NaverForm({
 
   return (
     <Card>
-      <h2 className="text-lg font-semibold">네이버 예약 넣기</h2>
+      <h2 className="text-lg font-semibold">네이버 예약 기록</h2>
       <form
         onSubmit={submit}
         className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_2fr_auto]"
@@ -723,9 +728,9 @@ function AirbnbSettings({
           2. 온기로 → 에어비앤비 (날짜 막기)
         </h3>
         <p className="text-base text-ink-2">
-          네이버 예약·온기로 확정 예약·휴무일이 에어비앤비에서 막힙니다. 아래
-          주소를 에어비앤비의 같은 화면 &lsquo;다른 웹사이트 링크&rsquo;에 넣고
-          이름은 &lsquo;온기로&rsquo;로 적어 주세요. 에어비앤비는 약 3시간마다
+          기록한 네이버 예약 날짜가 에어비앤비에서 막힙니다. 아래 주소를
+          에어비앤비의 같은 화면 &lsquo;다른 웹사이트 링크&rsquo;에 넣고 이름은
+          &lsquo;온기로&rsquo;로 적어 주세요. 에어비앤비는 약 3시간마다
           읽습니다.
         </p>
         {token ? (

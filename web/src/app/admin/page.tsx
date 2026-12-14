@@ -26,7 +26,7 @@ const MENUS: { href: string; label: string; d: string[]; desc: string }[] = [
     href: "/admin/reservations",
     label: "예약",
     d: [],
-    desc: "숙소 예약 신청 확정·예약 불가·취소, 예약 막을 날짜(에어비앤비·네이버 예약, 휴무) 관리 (STY-06). 숙소 화면에서 예약 신청을 켜면 쓴다",
+    desc: "에어비앤비·네이버 예약 모니터링: 통합 달력, 새 예약·변경·취소 기록, 날짜 겹침·연결 끊김 경고 (ADM-09)",
   },
   {
     href: "/admin/prices",

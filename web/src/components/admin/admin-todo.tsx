@@ -8,6 +8,7 @@ import { countExpiredPhotos } from "@/lib/admin/photo-requests";
 import { countReceived } from "@/lib/consult/store";
 import { countPendingReviews, listReviewQueue } from "@/lib/review/store";
 import { loadChannelAlerts } from "@/lib/reservations/channel-store";
+import { DIRECT_BOOKING } from "@/lib/reservations/rules";
 import { countRequested } from "@/lib/reservations/store";
 import { can } from "@/lib/permissions";
 import type { AssumptionSet, PriceTable } from "@/lib/engine/types";
@@ -38,7 +39,7 @@ export function AdminTodo() {
       loadPhotoGuides(),
       listBranches(),
       seesConsults ? countReceived() : Promise.resolve(null),
-      seesReservations
+      DIRECT_BOOKING && seesReservations
         ? countRequested().catch(() => null)
         : Promise.resolve(null),
       isAdmin ? countExpiredPhotos().catch(() => null) : Promise.resolve(null),
