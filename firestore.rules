@@ -264,6 +264,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'type', 'assessmentId', 'snapshotId', 'applicantName',
                                                  'phone', 'ownership', 'preferredDate', 'memo', 'phoneRequested',
+                                                 'email', 'emailRequested',
                                                  'status', 'assigneeUid', 'assigneeName', 'proxyEnteredBy',
                                                  'createdAt', 'updatedAt'])
         && request.resource.data.uid == request.auth.uid
@@ -273,6 +274,13 @@ service cloud.firestore {
         && request.resource.data.phone is string && request.resource.data.phone.size() >= 8
         && request.resource.data.memo is string && request.resource.data.memo.size() <= 2000
         && request.resource.data.phoneRequested is bool
+        // 이메일로도 답변 받기 (12/15). 칸이 없으면 예전 화면, 요청하면 주소 필수 (form-errors.ts EMAIL_PATTERN과 같게)
+        && request.resource.data.get('emailRequested', false) is bool
+        && (request.resource.data.get('email', null) == null
+          || (request.resource.data.email is string && request.resource.data.email.size() <= 100
+            && request.resource.data.email.matches('[^\\s@]+@[^\\s@]+[.][^\\s@]+')))
+        && (request.resource.data.get('emailRequested', false) == false
+          || request.resource.data.get('email', null) != null)
         && (request.resource.data.preferredDate == null || request.resource.data.preferredDate is string)
         && request.resource.data.status == 'received'
         && request.resource.data.assigneeUid == null

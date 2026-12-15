@@ -735,6 +735,44 @@ describe("consultations (상담)", () => {
     await assertSucceeds(getDoc(doc(staff(), "consultations/c4")));
     await assertFails(getDoc(doc(newcomer(), "consultations/c4")));
   });
+
+  it("이메일로도 답변 받기: 요청하면 올바른 주소가 있어야 한다 (12/15)", async () => {
+    await assertSucceeds(
+      setDoc(doc(member(), "consultations/e1"), {
+        ...consult("alice"),
+        emailRequested: true,
+        email: "alice@example.com",
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(member(), "consultations/e2"), {
+        ...consult("alice"),
+        emailRequested: false,
+        email: null,
+      }),
+    );
+    await assertFails(
+      setDoc(doc(member(), "consultations/e3"), {
+        ...consult("alice"),
+        emailRequested: true,
+        email: null,
+      }),
+    );
+    await assertFails(
+      setDoc(doc(member(), "consultations/e4"), {
+        ...consult("alice"),
+        emailRequested: true,
+        email: "not-an-email",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(member(), "consultations/e5"), {
+        ...consult("alice"),
+        emailRequested: "yes",
+        email: "alice@example.com",
+      }),
+    );
+  });
 });
 
 describe("siteContent (D7 인허가·D9 촬영 가이드 문구, 10/15)", () => {

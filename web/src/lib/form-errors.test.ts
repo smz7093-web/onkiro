@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { firstInvalid, phoneError, requiredError } from "./form-errors";
+import {
+  firstInvalid,
+  phoneError,
+  requiredError,
+  emailError,
+} from "./form-errors";
 
 describe("requiredError", () => {
   it("빈 값과 공백만 있는 값은 안내 문구를 돌려준다", () => {
@@ -48,5 +53,15 @@ describe("firstInvalid", () => {
     expect(
       firstInvalid(["name", "phone"] as const, { name: null, phone: null }),
     ).toBeNull();
+  });
+});
+
+describe("emailError (12/15)", () => {
+  it("비었거나 형식이 틀리면 안내, 맞으면 null", () => {
+    expect(emailError("")).toContain("입력");
+    expect(emailError("abc")).toContain("형식");
+    expect(emailError("a@b")).toContain("형식");
+    expect(emailError(`${"a".repeat(95)}@b.com`)).toContain("형식");
+    expect(emailError(" name@example.com ")).toBeNull();
   });
 });

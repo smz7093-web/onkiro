@@ -43,6 +43,9 @@ export interface Consultation {
   // 운영팀 메모 (관리 화면에서만)
   staffMemo: string;
   phoneRequested: boolean;
+  // 이메일로도 답변 받기 (12/15). 예전 상담은 칸이 없어 null·false
+  email: string | null;
+  emailRequested: boolean;
   status: ConsultStage;
   assigneeUid: string | null;
   assigneeName: string | null;
@@ -53,7 +56,7 @@ export interface Consultation {
 
 export interface ConsultEvent {
   id: string;
-  kind: "status" | "assignee" | "memo";
+  kind: "status" | "assignee" | "memo" | "email";
   before: string | null;
   after: string | null;
   actorUid: string;
@@ -68,6 +71,8 @@ export interface ApplyInput {
   preferredDate: string | null;
   memo: string;
   phoneRequested: boolean;
+  email: string | null;
+  emailRequested: boolean;
 }
 
 const toDate = (v: unknown) => (v instanceof Timestamp ? v.toDate() : null);
@@ -86,6 +91,8 @@ function toConsultation(id: string, d: Record<string, unknown>): Consultation {
     memo: (d.memo as string) ?? "",
     staffMemo: (d.staffMemo as string) ?? "",
     phoneRequested: d.phoneRequested === true,
+    email: typeof d.email === "string" && d.email ? d.email : null,
+    emailRequested: d.emailRequested === true,
     status: (d.status as ConsultStage) ?? "received",
     assigneeUid: (d.assigneeUid as string) ?? null,
     assigneeName: (d.assigneeName as string) ?? null,
@@ -206,13 +213,19 @@ export async function getConsultation(
 
 export async function updateConsultation(
   id: string,
-  change: { status?: ConsultStage; assigneeUid?: string | null; memo?: string },
+  change: {
+    status?: ConsultStage;
+    assigneeUid?: string | null;
+    memo?: string;
+    // 메일 앱으로 답변을 보낸 뒤 이력에 남긴다
+    emailReplied?: true;
+  },
 ) {
   await httpsCallable(functions, "updateConsultation")({ id, ...change });
 }
 
 export async function createProxyConsultation(
-  input: Omit<ApplyInput, "phoneRequested">,
+  input: Omit<ApplyInput, "phoneRequested" | "emailRequested">,
 ) {
   const res = await httpsCallable<typeof input, { ok: boolean; id: string }>(
     functions,

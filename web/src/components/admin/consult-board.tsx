@@ -27,6 +27,7 @@ import {
   type StaffMember,
 } from "@/lib/consult/store";
 import { diagnosisCode } from "@/lib/diagnosis/store";
+import { emailError, EMAIL_MAX } from "@/lib/form-errors";
 import { dateTime } from "./format";
 import { useStaff } from "./staff-context";
 import { DTag } from "./d-tag";
@@ -41,7 +42,24 @@ const EVENT_LABEL = {
   status: "단계",
   assignee: "담당자",
   memo: "메모",
+  email: "이메일",
 } as const;
+
+// 메일 앱으로 여는 답변 초안 (12/15 PM 결정: 서버 발송 없이 운영팀 메일 프로그램으로 보낸다)
+function replyMailto(c: Consultation): string {
+  const subject = `[온기로] ${CONSULT_TYPE_LABELS[c.type]} 상담 답변드립니다`;
+  const body = [
+    `${c.applicantName}님, 안녕하세요. 온기로입니다.`,
+    "",
+    `신청해 주신 ${CONSULT_TYPE_LABELS[c.type]} 상담에 답변드립니다.`,
+    "",
+    "",
+    "",
+    "궁금한 점은 이 메일에 답장해 주세요.",
+    "온기로 드림 · https://onkiro.kr",
+  ].join("\n");
+  return `mailto:${encodeURIComponent(c.email ?? "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 
 // 상담 관리 칸반 (CON-02, task.md 9.2). 변경은 서버 함수 updateConsultation이 하고 이력을 남긴다.
 export function ConsultBoard() {
@@ -222,6 +240,7 @@ function ConsultDetail({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [eventsVersion, setEventsVersion] = useState(0);
+  const [mailOpened, setMailOpened] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -297,6 +316,17 @@ function ConsultDetail({
             {c.phone}
           </a>
           {c.phoneRequested && " · 전화 상담 요청"}
+        </dd>
+        <dt className="text-ink-2">이메일</dt>
+        <dd className="break-all">
+          {c.email ? (
+            <>
+              {c.email}
+              {c.emailRequested && " · 이메일 답변 요청"}
+            </>
+          ) : (
+            "–"
+          )}
         </dd>
         <dt className="text-ink-2">소유 관계</dt>
         <dd>
@@ -388,6 +418,39 @@ function ConsultDetail({
         )}
       </div>
 
+      {c.email && (
+        <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3">
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={replyMailto(c)}
+              className={btnDark}
+              onClick={() => setMailOpened(true)}
+            >
+              이메일로 답변하기
+            </a>
+            {mailOpened && (
+              <button
+                type="button"
+                className={btn}
+                disabled={busy}
+                onClick={() =>
+                  change({ emailReplied: true }).then(() =>
+                    setMailOpened(false),
+                  )
+                }
+              >
+                보냈어요 · 이력에 남기기
+              </button>
+            )}
+          </div>
+          <span className="text-sm text-ink-2">
+            쓰시는 메일 프로그램이 받는 사람·제목·인사말이 채워진 채로 열립니다.
+            보낸 뒤 &lsquo;보냈어요&rsquo;를 누르면 변경 이력에 남습니다. 메일
+            프로그램이 열리지 않으면 주소를 복사해 직접 보내 주세요.
+          </span>
+        </div>
+      )}
+
       <label className="flex flex-col gap-1 text-sm text-ink-2">
         상담 메모 (운영팀만 봄)
         <textarea
@@ -428,7 +491,9 @@ function ConsultDetail({
                   ? `${CONSULT_STAGE_LABELS[e.before as ConsultStage] ?? e.before} → ${CONSULT_STAGE_LABELS[e.after as ConsultStage] ?? e.after}`
                   : e.kind === "assignee"
                     ? `${nameOf(e.before)} → ${nameOf(e.after)}`
-                    : "수정"}
+                    : e.kind === "email"
+                      ? `답변 보냄 (${e.after ?? ""})`
+                      : "수정"}
               </li>
             ))}
           </ul>
@@ -446,10 +511,16 @@ function ProxyForm({ onDone }: { onDone: () => void }) {
   const [ownership, setOwnership] = useState<Ownership>("self");
   const [preferredDate, setPreferredDate] = useState("");
   const [memo, setMemo] = useState("");
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
+    const emailBad = email.trim() ? emailError(email) : null;
+    if (emailBad) {
+      setError(emailBad);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -460,6 +531,7 @@ function ProxyForm({ onDone }: { onDone: () => void }) {
         ownership,
         preferredDate: preferredDate || null,
         memo,
+        email: email.trim() || null,
       });
       onDone();
     } catch (e) {
@@ -501,6 +573,16 @@ function ProxyForm({ onDone }: { onDone: () => void }) {
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-ink-2">
+          이메일 (선택 · 이메일 답변을 원할 때)
+          <input
+            className={field}
+            type="email"
+            maxLength={EMAIL_MAX}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-ink-2">

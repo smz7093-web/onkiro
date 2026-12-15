@@ -22,7 +22,13 @@ import {
 } from "@/lib/diagnosis/store";
 import { btnPrimary, card, info, input } from "@/components/diagnose/styles";
 import { FieldError, fieldErrorProps } from "@/components/ui";
-import { firstInvalid, phoneError, requiredError } from "@/lib/form-errors";
+import {
+  emailError,
+  EMAIL_MAX,
+  firstInvalid,
+  phoneError,
+  requiredError,
+} from "@/lib/form-errors";
 
 const TYPE_HINT: Record<ConsultType, string> = {
   inspection: "전문가가 현장을 방문해 구조·설비를 확인하고 견적을 확정합니다.",
@@ -54,8 +60,15 @@ export function ConsultApply({
   const [preferredDate, setPreferredDate] = useState("");
   const [memo, setMemo] = useState("");
   const [phoneRequested, setPhoneRequested] = useState(true);
+  // 이메일로도 답변 받기 (12/15). 카카오 이메일이 있으면 미리 채운다
+  const [emailRequested, setEmailRequested] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);
   // 칸을 한 번 떠났거나(touched) 신청을 눌렀으면(tried) 그 칸의 오류를 보여준다
-  const [touched, setTouched] = useState({ name: false, phone: false });
+  const [touched, setTouched] = useState({
+    name: false,
+    phone: false,
+    email: false,
+  });
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,9 +86,11 @@ export function ConsultApply({
   }, [assessmentId]);
 
   const applicant = name ?? memberName ?? "";
+  const emailValue = email ?? user?.email ?? "";
   const errors = {
     name: requiredError(applicant, "신청인 이름을 입력해 주세요"),
     phone: phoneError(phone),
+    email: emailRequested ? emailError(emailValue) : null,
   };
   const shown = (k: keyof typeof errors) =>
     touched[k] || tried ? errors[k] : null;
@@ -85,7 +100,7 @@ export function ConsultApply({
   async function submit() {
     if (!user) return;
     setTried(true);
-    const bad = firstInvalid(["name", "phone"] as const, errors);
+    const bad = firstInvalid(["name", "phone", "email"] as const, errors);
     if (bad) {
       document.getElementById(`consult-${bad}`)?.focus();
       return;
@@ -103,6 +118,8 @@ export function ConsultApply({
           preferredDate: preferredDate || null,
           memo: memo.trim(),
           phoneRequested,
+          emailRequested,
+          email: emailRequested ? emailValue.trim() : null,
         },
         assessment,
         snapshotId,
@@ -243,6 +260,39 @@ export function ConsultApply({
           />
           전화 상담을 원합니다
         </label>
+        <label className="flex min-h-12 items-center gap-3 text-base">
+          <input
+            type="checkbox"
+            className="size-5"
+            checked={emailRequested}
+            onChange={(e) => setEmailRequested(e.target.checked)}
+          />
+          이메일로도 답변 받기
+        </label>
+        {emailRequested && (
+          <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 text-sm text-ink-2">
+              이메일 주소
+              <input
+                id="consult-email"
+                className={input}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                maxLength={EMAIL_MAX}
+                placeholder="name@example.com"
+                value={emailValue}
+                onChange={(e) => setEmail(e.target.value)}
+                onBlur={leave("email")}
+                {...fieldErrorProps("consult-email-error", shown("email"))}
+              />
+            </label>
+            <FieldError id="consult-email-error" message={shown("email")} />
+            <span className="text-sm text-ink-2">
+              상담 답변과 진행 안내에만 씁니다.
+            </span>
+          </div>
+        )}
       </section>
 
       {error && (

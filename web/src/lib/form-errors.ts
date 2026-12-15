@@ -15,6 +15,18 @@ export function phoneError(value: string): string | null {
   return null;
 }
 
+// 이메일 (12/15 상담 이메일 답변). 화면·보안 규칙·서버 함수가 같은 규칙을 쓴다
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_MAX = 100;
+
+export function emailError(value: string): string | null {
+  const v = value.trim();
+  if (!v) return "이메일 주소를 입력해 주세요";
+  if (v.length > EMAIL_MAX || !EMAIL_PATTERN.test(v))
+    return "이메일 주소 형식을 확인해 주세요. 예: name@example.com";
+  return null;
+}
+
 // 정해진 순서대로 보고 처음 틀린 칸의 이름을 돌려준다 (제출 때 그 칸으로 포커스를 옮긴다)
 export function firstInvalid<K extends string>(
   order: readonly K[],

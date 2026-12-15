@@ -16,7 +16,13 @@ export type ConsultStage = (typeof CONSULT_STAGES)[number];
 
 export const OWNERSHIPS = ["self", "family", "coHeir", "other"] as const;
 
-export type EventKind = "status" | "assignee" | "memo";
+export type EventKind = "status" | "assignee" | "memo" | "email";
+
+// 이메일 (12/15). web/src/lib/form-errors.ts EMAIL_PATTERN·EMAIL_MAX, firestore.rules와 같게
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_MAX = 100;
+export const isEmail = (v: unknown): v is string =>
+  typeof v === "string" && v.length <= EMAIL_MAX && EMAIL_PATTERN.test(v);
 
 export interface ConsultEvent {
   kind: EventKind;
@@ -55,7 +61,12 @@ export interface UpdateInput {
 
 // 요청 → 검증된 변경. 실제로 바뀌는 항목만 이벤트로 남긴다.
 export function planUpdate(
-  current: { status: string; assigneeUid: string | null; memo: string },
+  current: {
+    status: string;
+    assigneeUid: string | null;
+    memo: string;
+    email?: string | null;
+  },
   raw: unknown,
 ):
   | { ok: true; changes: UpdateInput; events: ConsultEvent[] }
@@ -101,6 +112,14 @@ export function planUpdate(
       events.push({ kind: "memo", before: current.memo, after: i.memo });
     }
   }
+  // 메일 앱으로 답변을 보냈다는 기록 (12/15). 값은 바꾸지 않고 이력만 남긴다
+  if (i.emailReplied !== undefined) {
+    if (i.emailReplied !== true)
+      return { ok: false, error: "이메일 답변 기록 값이 올바르지 않습니다" };
+    if (!current.email)
+      return { ok: false, error: "이 상담에는 이메일 주소가 없습니다" };
+    events.push({ kind: "email", before: null, after: current.email });
+  }
   return { ok: true, changes, events };
 }
 
@@ -111,6 +130,7 @@ export interface ProxyInput {
   ownership: (typeof OWNERSHIPS)[number];
   preferredDate: string | null;
   memo: string;
+  email: string | null;
 }
 
 // 전화 접수 대리 입력 검증 (회원 계정 없이 운영팀이 넣는 상담)
@@ -140,6 +160,12 @@ export function parseProxyInput(
     (typeof i.memo !== "string" || i.memo.length > 2000)
   )
     return { ok: false, error: "메모는 2,000자 이하여야 합니다" };
+  const email =
+    typeof i.email === "string" && i.email.trim() ? i.email.trim() : null;
+  if (i.email !== undefined && i.email !== null && typeof i.email !== "string")
+    return { ok: false, error: "이메일 형식이 올바르지 않습니다" };
+  if (email !== null && !isEmail(email))
+    return { ok: false, error: "이메일 형식이 올바르지 않습니다" };
   return {
     ok: true,
     value: {
@@ -149,6 +175,7 @@ export function parseProxyInput(
       ownership: i.ownership as ProxyInput["ownership"],
       preferredDate: (i.preferredDate as string | null | undefined) ?? null,
       memo: (i.memo as string | undefined) ?? "",
+      email,
     },
   };
 }

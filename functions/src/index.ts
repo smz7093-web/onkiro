@@ -410,6 +410,7 @@ export const updateConsultation = onCall(async (request) => {
       assigneeUid: (snap.get("assigneeUid") as string | null) ?? null,
       // 운영팀 메모 (신청인이 쓴 memo와 따로 둔다)
       memo: (snap.get("staffMemo") as string | null) ?? "",
+      email: (snap.get("email") as string | null) ?? null,
     };
     if (!canHandle(token, actorUid, current.assigneeUid)) {
       throw new HttpsError(
@@ -492,6 +493,7 @@ export const createProxyConsultation = onCall(async (request) => {
     assessmentId: null,
     snapshotId: null,
     phoneRequested: true,
+    emailRequested: parsed.value.email !== null,
     status: "received",
     assigneeUid: null,
     assigneeName: null,

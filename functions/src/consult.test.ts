@@ -66,6 +66,23 @@ describe("상담 변경 계획", () => {
     expect(off.ok && off.changes).toEqual({ assigneeUid: null });
   });
 
+  it("이메일 답변은 값을 바꾸지 않고 이력만 남긴다 (12/15)", () => {
+    const r = planUpdate(
+      { ...current, email: "a@example.com" },
+      { emailReplied: true },
+    );
+    expect(r).toEqual({
+      ok: true,
+      changes: {},
+      events: [{ kind: "email", before: null, after: "a@example.com" }],
+    });
+    expect(planUpdate(current, { emailReplied: true }).ok).toBe(false);
+    expect(
+      planUpdate({ ...current, email: "a@example.com" }, { emailReplied: "y" })
+        .ok,
+    ).toBe(false);
+  });
+
   it("잘못된 입력은 거부한다", () => {
     expect(planUpdate(current, { status: "done" }).ok).toBe(false);
     expect(planUpdate(current, { memo: "x".repeat(2001) }).ok).toBe(false);
@@ -92,5 +109,16 @@ describe("전화 접수 대리 입력", () => {
     expect(parseProxyInput({ ...ok, phone: "abc" }).ok).toBe(false);
     expect(parseProxyInput({ ...ok, type: "visit" }).ok).toBe(false);
     expect(parseProxyInput({ ...ok, preferredDate: "10/20" }).ok).toBe(false);
+  });
+
+  it("이메일은 선택, 있으면 형식을 검사한다 (12/15)", () => {
+    const none = parseProxyInput(ok);
+    expect(none.ok && none.value.email).toBeNull();
+    const blank = parseProxyInput({ ...ok, email: "  " });
+    expect(blank.ok && blank.value.email).toBeNull();
+    const good = parseProxyInput({ ...ok, email: " a@example.com " });
+    expect(good.ok && good.value.email).toBe("a@example.com");
+    expect(parseProxyInput({ ...ok, email: "a@b" }).ok).toBe(false);
+    expect(parseProxyInput({ ...ok, email: 3 }).ok).toBe(false);
   });
 });
