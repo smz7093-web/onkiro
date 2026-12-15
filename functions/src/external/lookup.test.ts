@@ -360,6 +360,66 @@ describe("주변 관광지 경로 기준 (11.7)", () => {
   });
 });
 
+describe("대장 대지/산 구분이 주소와 다를 때 (12/15)", () => {
+  const found = {
+    response: {
+      header: { resultCode: "00" },
+      body: {
+        items: { item: { totArea: "298.76", strctCdNm: "철근콘크리트구조" } },
+      },
+    },
+  };
+  const none = {
+    response: { header: { resultCode: "00" }, body: { items: "" } },
+  };
+  function byPlat(answer: Record<string, unknown>) {
+    const urls: string[] = [];
+    const d = deps({
+      fetchJson: async (url, { api }) => {
+        if (api !== "building") throw new Error(`${api} 실패`);
+        urls.push(url);
+        return answer[new URL(url).searchParams.get("platGbCd")!];
+      },
+    });
+    return { d, urls };
+  }
+
+  it("일반 지번으로 없으면 산 지번으로 다시 찾는다", async () => {
+    const { d, urls } = byPlat({ "0": none, "1": found });
+    const r = await lookupProperty(
+      { pnu: "4420035022100740006", lat: null, lng: null },
+      KEYS,
+      d,
+    );
+    expect(urls.map((u) => new URL(u).searchParams.get("platGbCd"))).toEqual([
+      "0",
+      "1",
+    ]);
+    expect(r.building).toMatchObject({
+      ok: true,
+      value: { found: true, facts: { floorArea: 298.76 } },
+    });
+  });
+
+  it("처음에 찾으면 다시 부르지 않고, 둘 다 없으면 대장 없음", async () => {
+    const a = byPlat({ "0": found, "1": none });
+    await lookupProperty(
+      { pnu: "4420035022100740006", lat: null, lng: null },
+      KEYS,
+      a.d,
+    );
+    expect(a.urls).toHaveLength(1);
+    const b = byPlat({ "0": none, "1": none });
+    const r = await lookupProperty(
+      { pnu: "4420035022100740006", lat: null, lng: null },
+      KEYS,
+      b.d,
+    );
+    expect(b.urls).toHaveLength(2);
+    expect(r.building).toMatchObject({ ok: true, value: { found: false } });
+  });
+});
+
 describe("PNU → 건축물대장 조회 값", () => {
   it("시군구·법정동·대지/산·번·지", () => {
     expect(buildingParams("4480025021203120001")).toEqual({

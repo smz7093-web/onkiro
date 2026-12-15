@@ -74,7 +74,8 @@ const CACHE_DAYS = { juso: 7, building: 30, land: 30, tour: 30 };
 // 캐시 이름. 응답에서 꺼내는 값이 늘면 이름을 바꿔 이전 캐시를 쓰지 않는다 (10/14: 층수·주용도·도로 접면 등 추가)
 // tour: 반경 20km 결과 (10/25 잠시 10km·tour-v2로 바꿨다가 20km로 되돌림)
 // tour-v3: 경로 기준 이동시간 포함 (12/8, 11.7)
-const CACHE_API = { building: "building-v2", land: "land-v2", tour: "tour-v3" };
+// building-v3: 대지/산 구분이 주소와 대장에서 다를 때 반대로 다시 찾음 (12/15) — 예전 '대장 없음' 저장값을 쓰지 않으려고
+const CACHE_API = { building: "building-v3", land: "land-v2", tour: "tour-v3" };
 
 // 경로를 조회할 관광지 수 (직선거리 가까운 순). 이 중 이동시간 짧은 3곳을 보인다
 export const TOUR_ROUTE_CANDIDATES = 5;
@@ -229,13 +230,24 @@ export async function lookupProperty(
         pnu,
         CACHE_DAYS.building,
         "buildingRegistry",
-        async () =>
-          parseBuildingTitle(
-            await deps.fetchJson(
-              `${ENDPOINTS.building}?${qs({ serviceKey: keys.dataGoKr!, ...buildingParams(pnu), _type: "json", numOfRows: 20, pageNo: 1 })}`,
-              { api: "building" },
-            ),
-          ),
+        async () => {
+          const fetchTitle = (params: ReturnType<typeof buildingParams>) =>
+            deps
+              .fetchJson(
+                `${ENDPOINTS.building}?${qs({ serviceKey: keys.dataGoKr!, ...params, _type: "json", numOfRows: 20, pageNo: 1 })}`,
+                { api: "building" },
+              )
+              .then(parseBuildingTitle);
+          const params = buildingParams(pnu);
+          const first = await fetchTitle(params);
+          if (first.found) return first;
+          // 도로명주소는 일반 지번인데 대장은 '산' 지번(또는 그 반대)으로 올라간 집이 있다
+          // (12/15 아산 음봉면 충무로604번길 28: 주소 동천리 74-6, 대장 동천리 산74-6)
+          return fetchTitle({
+            ...params,
+            platGbCd: params.platGbCd === "1" ? "0" : "1",
+          });
+        },
       );
     } catch (e) {
       return fail(e);
