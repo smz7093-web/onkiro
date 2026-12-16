@@ -122,3 +122,14 @@ describe("전화 접수 대리 입력", () => {
     expect(parseProxyInput({ ...ok, email: 3 }).ok).toBe(false);
   });
 });
+
+describe("이메일 답변과 단계 이동을 함께 (12/16)", () => {
+  it("접수 상담이면 연락으로 옮기고 이력 두 건을 남긴다", () => {
+    const r = planUpdate(
+      { ...current, email: "a@example.com" },
+      { emailReplied: true, status: "contacted" },
+    );
+    expect(r.ok && r.changes).toEqual({ status: "contacted" });
+    expect(r.ok && r.events.map((e) => e.kind)).toEqual(["status", "email"]);
+  });
+});

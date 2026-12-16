@@ -161,6 +161,10 @@ export async function listConsultationsFor(
   return snap.docs.map((d) => toConsultation(d.id, d.data())).sort(newestFirst);
 }
 
+// 상담이 바뀌면 관리 메뉴의 접수 배지를 다시 세게 알린다 (12/16)
+export const CONSULTS_CHANGED = "onkiro:consults-changed";
+const notifyChanged = () => window.dispatchEvent(new Event(CONSULTS_CHANGED));
+
 // 접수 알림 배지용 (전체 상담 권한만)
 export async function countReceived(): Promise<number> {
   const snap = await getDocs(
@@ -222,6 +226,7 @@ export async function updateConsultation(
   },
 ) {
   await httpsCallable(functions, "updateConsultation")({ id, ...change });
+  notifyChanged();
 }
 
 export async function createProxyConsultation(
@@ -231,5 +236,6 @@ export async function createProxyConsultation(
     functions,
     "createProxyConsultation",
   )(input);
+  notifyChanged();
   return res.data.id;
 }

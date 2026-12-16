@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useAuthUser } from "@/lib/auth/use-auth-user";
 import { usePermissions } from "@/lib/auth/use-permissions";
 import { countExpiredPhotos } from "@/lib/admin/photo-requests";
-import { countReceived } from "@/lib/consult/store";
+import { CONSULTS_CHANGED, countReceived } from "@/lib/consult/store";
 import { loadChannelAlerts } from "@/lib/reservations/channel-store";
 import { DIRECT_BOOKING } from "@/lib/reservations/rules";
 import { countRequested } from "@/lib/reservations/store";
@@ -159,14 +159,22 @@ export function AdminNav() {
   useEffect(() => {
     if (!watchesAll) return;
     let cancelled = false;
-    countReceived().then(
-      (n) => !cancelled && setReceived(n),
-      () => {},
-    );
+    // 늦게 온 이전 응답이 새 값을 덮지 않게 마지막 요청만 쓴다
+    let latest = 0;
+    const refresh = () => {
+      const mine = ++latest;
+      countReceived().then(
+        (n) => !cancelled && mine === latest && setReceived(n),
+        () => {},
+      );
+    };
+    refresh();
+    window.addEventListener(CONSULTS_CHANGED, refresh);
     return () => {
       cancelled = true;
+      window.removeEventListener(CONSULTS_CHANGED, refresh);
     };
-  }, [watchesAll]);
+  }, [watchesAll, pathname]);
 
   useEffect(() => {
     if (!watchesReservations) return;

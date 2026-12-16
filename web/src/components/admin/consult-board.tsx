@@ -263,8 +263,10 @@ function ConsultDetail({
       await updateConsultation(c.id, update);
       onChanged();
       setEventsVersion((v) => v + 1);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "변경하지 못했습니다.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -434,9 +436,11 @@ function ConsultDetail({
                 className={btn}
                 disabled={busy}
                 onClick={() =>
-                  change({ emailReplied: true }).then(() =>
-                    setMailOpened(false),
-                  )
+                  // 답변을 보냈으면 연락한 것이므로 '접수'는 '연락'으로 넘긴다 (12/16 PM)
+                  change({
+                    emailReplied: true,
+                    ...(c.status === "received" ? { status: "contacted" } : {}),
+                  }).then((ok) => ok && setMailOpened(false))
                 }
               >
                 보냈어요 · 이력에 남기기
@@ -445,8 +449,9 @@ function ConsultDetail({
           </div>
           <span className="text-sm text-ink-2">
             쓰시는 메일 프로그램이 받는 사람·제목·인사말이 채워진 채로 열립니다.
-            보낸 뒤 &lsquo;보냈어요&rsquo;를 누르면 변경 이력에 남습니다. 메일
-            프로그램이 열리지 않으면 주소를 복사해 직접 보내 주세요.
+            보낸 뒤 &lsquo;보냈어요&rsquo;를 누르면 변경 이력에 남고, 접수
+            단계였으면 연락 단계로 넘어갑니다. 메일 프로그램이 열리지 않으면
+            주소를 복사해 직접 보내 주세요.
           </span>
         </div>
       )}
